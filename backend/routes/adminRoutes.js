@@ -4,6 +4,7 @@ const {
   getUsers,
   getAllProducts,
   updateProductStatus,
+  getStats,
 } = require('../controllers/adminController');
 const { protect, authorize } = require('../middleware/authMiddleware');
 const validate = require('../middleware/validateMiddleware');
@@ -13,6 +14,7 @@ const router = express.Router();
 
 router.use(protect, authorize('admin'));
 
+router.get('/stats', getStats);
 router.get('/users', getUsers);
 router.get('/products', getAllProducts);
 router.patch(

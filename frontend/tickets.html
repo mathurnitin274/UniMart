@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>UniMart | Support Center</title>
+  <link rel="stylesheet" href="css/index.css">
+  <style>
+    .tickets-container { display: grid; grid-template-columns: 1fr 2fr; gap: 32px; margin-top: 32px; margin-bottom: 64px; }
+    .ticket-form-card, .ticket-list-card, .ticket-detail-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 30px; box-shadow: var(--shadow-sm); }
+    .ticket-list-card { display: flex; flex-direction: column; gap: 16px; }
+    .section-title { font-family: system-ui; font-size: 1.3rem; font-weight: 800; color: var(--text); margin-bottom: 20px; border-bottom: 2px solid var(--border); padding-bottom: 10px; }
+    .ticket-list { display: flex; flex-direction: column; gap: 12px; max-height: 500px; overflow-y: auto; padding-right: 8px; }
+    .ticket-item { padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; transition: var(--transition); display: flex; justify-content: space-between; align-items: center; background: var(--surface); }
+    .ticket-item:hover, .ticket-item.active { border-color: var(--primary); background: var(--surface-hover); transform: translateY(-1px); }
+    .ticket-info { display: flex; flex-direction: column; gap: 4px; }
+    .ticket-title { font-weight: 600; color: var(--text); font-size: 1rem; }
+    .ticket-meta { font-size: 0.8rem; color: var(--text-muted); display: flex; gap: 12px; align-items: center; }
+    .badge { display: inline-block; padding: 4px 8px; border-radius: var(--radius-full); font-size: 0.75rem; font-weight: 600; text-transform: uppercase; }
+    .badge-open { background: rgba(59,130,246,0.1); color: #3b82f6; border: 1px solid rgba(59,130,246,0.2); }
+    .badge-progress { background: rgba(245,158,11,0.1); color: #f59e0b; border: 1px solid rgba(245,158,11,0.2); }
+    .badge-resolved { background: rgba(16,185,129,0.1); color: #10b981; border: 1px solid rgba(16,185,129,0.2); }
+    .badge-closed { background: rgba(107,114,128,0.1); color: #6b7280; border: 1px solid rgba(107,114,128,0.2); }
+    .badge-low { background: #f3f4f6; color: #4b5563; }
+    .badge-medium { background: rgba(245,158,11,0.1); color: #d97706; }
+    .badge-high { background: rgba(239,68,68,0.1); color: #dc2626; }
+    .ticket-messages { display: flex; flex-direction: column; gap: 16px; margin: 20px 0; max-height: 350px; overflow-y: auto; padding-right: 8px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 16px 0; }
+    .msg-bubble { max-width: 80%; padding: 12px 16px; border-radius: var(--radius-md); font-size: 0.95rem; line-height: 1.4; }
+    .msg-student { align-self: flex-start; background: var(--surface-hover); border: 1px solid var(--border); color: var(--text); }
+    .msg-admin { align-self: flex-end; background: var(--primary-muted); border: 1px solid var(--primary-glow); color: var(--text); }
+    .msg-meta { font-size: 0.75rem; color: var(--text-muted); margin-top: 4px; display: block; }
+    .ticket-actions-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px; }
+    .admin-controls { background: var(--background); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 16px; margin-top: 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .tabs { display: flex; gap: 12px; margin-bottom: 20px; }
+    .tab-btn { padding: 8px 16px; border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-full); cursor: pointer; font-weight: 600; font-size: 0.85rem; transition: var(--transition); }
+    .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    @media (max-width: 900px) { .tickets-container { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div id="navbar-placeholder"></div>
+
+  <main class="main">
+    <div class="help-header">
+      <h1 class="help-title" style="font-family: system-ui; font-size:1.8rem;">UniMart Support Desk</h1>
+      <p class="help-subtitle" style="color:var(--text-muted);">Need help with a transaction, user dispute, or technical issues? Manage your support tickets here.</p>
+    </div>
+
+    <div class="tabs" id="admin-tabs" style="display:none;">
+      <button class="tab-btn active" id="btn-my-tickets" onclick="switchTab('my')">My Tickets</button>
+      <button class="tab-btn" id="btn-all-tickets" onclick="switchTab('admin')">All Support Tickets (Admin View)</button>
+    </div>
+
+    <div class="tickets-container">
+      <div class="ticket-form-card" id="form-side-container">
+        <h2 class="section-title">Submit a Ticket</h2>
+        <form id="create-ticket-form">
+          <div class="form-group">
+            <label class="form-label" for="ticket-title">Subject</label>
+            <input type="text" id="ticket-title" class="form-control" placeholder="Summarize the issue..." required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ticket-category">Category</label>
+            <select id="ticket-category" class="form-control">
+              <option>General Inquiry</option>
+              <option>Listing Dispute</option>
+              <option>Account Access</option>
+              <option>Report User</option>
+              <option>Technical Support</option>
+              <option>Other</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ticket-priority">Priority</label>
+            <select id="ticket-priority" class="form-control">
+              <option value="Low">Low</option>
+              <option value="Medium" selected>Medium</option>
+              <option value="High">High</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ticket-desc">Detailed Description</label>
+            <textarea id="ticket-desc" class="form-control" rows="6" placeholder="Provide as much context as possible..." required style="resize:vertical;"></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;padding:12px;margin-top:10px;">Submit Ticket</button>
+        </form>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:24px;">
+        <div class="ticket-list-card">
+          <h2 class="section-title" id="list-card-title">My Tickets</h2>
+          <div class="ticket-list" id="ticket-list-container">
+            <p style="color:var(--text-muted);font-size:0.95rem;text-align:center;padding:20px 0;">Loading tickets...</p>
+          </div>
+        </div>
+
+        <div class="ticket-detail-card" id="ticket-detail-container" style="display:none;"></div>
+      </div>
+    </div>
+  </main>
+
+  <div id="footer-placeholder"></div>
+
+  <script src="js/api.js"></script>
+  <script src="js/navbar.js"></script>
+  <script>
+    let currentRole = 'student';
+    let activeTicketsList = [];
+    let selectedTicketId = null;
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      if (!API.auth.isAuthenticated()) {
+        showToast('Please login to access the Support Desk', 'warning');
+        setTimeout(() => { window.location.href = 'login.html?redirect=tickets.html'; }, 1500);
+        return;
+      }
+      const currentUser = API.auth.getCurrentUser();
+      if (currentUser && currentUser.role === 'admin') {
+        currentRole = 'admin';
+        document.getElementById('admin-tabs').style.display = 'flex';
+      }
+      await loadTickets();
+      const createForm = document.getElementById('create-ticket-form');
+      createForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const payload = {
+          title: document.getElementById('ticket-title').value.trim(),
+          category: document.getElementById('ticket-category').value,
+          priority: document.getElementById('ticket-priority').value,
+          description: document.getElementById('ticket-desc').value.trim()
+        };
+        try {
+          const res = await API.tickets.create(payload);
+          if (res.success) {
+            showToast('Ticket submitted successfully!', 'success');
+            createForm.reset();
+            await loadTickets();
+          }
+        } catch (err) { console.error(err); }
+      });
+    });
+
+    async function loadTickets(view) {
+      const container = document.getElementById('ticket-list-container');
+      container.innerHTML = '<p style="color:var(--text-muted);font-size:0.95rem;text-align:center;padding:20px 0;">Loading tickets...</p>';
+      try {
+        if (view === 'admin' && currentRole === 'admin') {
+          const res = await API.tickets.adminGetAll();
+          document.getElementById('list-card-title').textContent = 'All Support Tickets (Admin View)';
+          document.getElementById('form-side-container').style.opacity = '0.5';
+          document.getElementById('form-side-container').style.pointerEvents = 'none';
+          if (res.success && res.data) {
+            activeTicketsList = res.data;
+            if (!activeTicketsList.length) { container.innerHTML = '<p style="color:var(--text-muted);">No tickets found.</p>'; return; }
+            container.innerHTML = '';
+            activeTicketsList.forEach(ticket => {
+              const item = document.createElement('div');
+              item.className = `ticket-item ${selectedTicketId === ticket._id ? 'active' : ''}`;
+              item.onclick = () => selectTicket(ticket._id);
+              const badgeClass = `badge-${ticket.status.toLowerCase().replace(' ', '-')}`;
+              const priorityClass = `badge-${ticket.priority.toLowerCase()}`;
+              const formattedDate = new Date(ticket.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+              const userLabel = view === 'admin' ? `<span style="font-weight:600;color:var(--primary);font-size:0.8rem;">From: ${ticket.user?.name || 'Student'}</span>` : '';
+              item.innerHTML = `
+                <div class="ticket-info">
+                  <div class="ticket-title">${escapeHTML(ticket.title)}</div>
+                  <div class="ticket-meta"><span>${escapeHTML(ticket.category)}</span><span>&bull;</span><span>${formattedDate}</span>${userLabel}</div>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;">
+                  <span class="badge ${priorityClass}">${ticket.priority}</span>
+                  <span class="badge ${badgeClass}">${ticket.status}</span>
+                </div>
+              `;
+              container.appendChild(item);
+            });
+          }
+        } else {
+          const res = await API.tickets.getMyTickets();
+          document.getElementById('list-card-title').textContent = 'My Tickets';
+          document.getElementById('form-side-container').style.opacity = '1';
+          document.getElementById('form-side-container').style.pointerEvents = 'auto';
+          if (res.success && res.data) {
+            activeTicketsList = res.data;
+            if (!activeTicketsList.length) { container.innerHTML = '<p style="color:var(--text-muted);">No tickets found.</p>'; return; }
+            container.innerHTML = '';
+            activeTicketsList.forEach(ticket => {
+              const item = document.createElement('div');
+              item.className = `ticket-item ${selectedTicketId === ticket._id ? 'active' : ''}`;
+              item.onclick = () => selectTicket(ticket._id);
+              const badgeClass = `badge-${ticket.status.toLowerCase().replace(' ', '-')}`;
+              const priorityClass = `badge-${ticket.priority.toLowerCase()}`;
+              const formattedDate = new Date(ticket.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+              item.innerHTML = `
+                <div class="ticket-info">
+                  <div class="ticket-title">${escapeHTML(ticket.title)}</div>
+                  <div class="ticket-meta"><span>${escapeHTML(ticket.category)}</span><span>&bull;</span><span>${formattedDate}</span></div>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;">
+                  <span class="badge ${priorityClass}">${ticket.priority}</span>
+                  <span class="badge ${badgeClass}">${ticket.status}</span>
+                </div>
+              `;
+              container.appendChild(item);
+            });
+          }
+        }
+      } catch (err) {
+        container.innerHTML = '<p style="color:var(--danger);">Failed to load tickets.</p>';
+      }
+    }
+
+    async function selectTicket(id) {
+      selectedTicketId = id;
+      const items = document.querySelectorAll('.ticket-item');
+      activeTicketsList.forEach((t, idx) => {
+        items[idx].classList.toggle('active', t._id === id);
+      });
+      const detailContainer = document.getElementById('ticket-detail-container');
+      detailContainer.style.display = 'block';
+      detailContainer.innerHTML = '<p style="color:var(--text-muted);text-align:center;padding:40px 0;">Loading ticket details...</p>';
+      try {
+        const res = await API.tickets.getDetails(id);
+        if (res.success && res.data) {
+          const ticket = res.data;
+          const statusBadge = `badge-${ticket.status.toLowerCase().replace(' ', '-')}`;
+          const priorityBadge = `badge-${ticket.priority.toLowerCase()}`;
+          let adminControlsHtml = '';
+          if (currentRole === 'admin') {
+            adminControlsHtml = `
+              <div class="admin-controls">
+                <strong style="font-size:0.9rem;">Change Ticket Status:</strong>
+                <select id="update-status-select" class="form-control" style="width:auto;padding:6px 12px;font-size:0.85rem;">
+                  <option value="Open" ${ticket.status === 'Open' ? 'selected' : ''}>Open</option>
+                  <option value="In Progress" ${ticket.status === 'In Progress' ? 'selected' : ''}>In Progress</option>
+                  <option value="Resolved" ${ticket.status === 'Resolved' ? 'selected' : ''}>Resolved</option>
+                  <option value="Closed" ${ticket.status === 'Closed' ? 'selected' : ''}>Closed</option>
+                </select>
+                <button class="btn btn-secondary btn-sm" onclick="updateTicketStatus('${ticket._id}')">Update</button>
+              </div>
+            `;
+          }
+          let messagesHtml = `
+            <div class="msg-bubble msg-student" style="align-self:flex-start;width:100%;">
+              <strong>Description:</strong><br>${escapeHTML(ticket.description).replace(/\n/g, '<br>')}
+              <span class="msg-meta">${new Date(ticket.createdAt).toLocaleString()}</span>
+            </div>
+          `;
+          if (ticket.responses && ticket.responses.length) {
+            ticket.responses.forEach(resp => {
+              const senderClass = resp.senderRole === 'admin' ? 'msg-admin' : 'msg-student';
+              const nameLabel = resp.senderRole === 'admin' ? `🛡️ Admin (${resp.senderName})` : resp.senderName;
+              messagesHtml += `
+                <div class="msg-bubble ${senderClass}">
+                  <strong>${escapeHTML(nameLabel)}:</strong><br>${escapeHTML(resp.message).replace(/\n/g, '<br>')}
+                  <span class="msg-meta">${new Date(resp.createdAt).toLocaleString()}</span>
+                </div>
+              `;
+            });
+          }
+          detailContainer.innerHTML = `
+            <div class="ticket-actions-bar">
+              <h3 style="font-family:system-ui;font-size:1.25rem;font-weight:800;color:var(--text);">${escapeHTML(ticket.title)}</h3>
+              <div style="display:flex;gap:8px;">
+                <span class="badge ${priorityBadge}">${ticket.priority}</span>
+                <span class="badge ${statusBadge}">${ticket.status}</span>
+              </div>
+            </div>
+            <div class="ticket-meta" style="margin-bottom:16px;">
+              <span><strong>Category:</strong> ${escapeHTML(ticket.category)}</span>
+              <span>&bull;</span>
+              <span><strong>Opened:</strong> ${new Date(ticket.createdAt).toLocaleString()}</span>
+            </div>
+            <div class="ticket-messages" id="messages-scroller">${messagesHtml}</div>
+            <div id="reply-form-container">
+              <form id="ticket-reply-form" onsubmit="submitReply(event, '${ticket._id}')">
+                <div class="form-group" style="margin-bottom:12px;">
+                  <textarea id="reply-message" class="form-control" rows="3" placeholder="Type a message or reply..." required style="resize:vertical;"></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm" style="float:right;">Send Reply</button>
+              </form>
+            </div>
+            ${adminControlsHtml}
+          `;
+          const scroller = document.getElementById('messages-scroller');
+          if (scroller) scroller.scrollTop = scroller.scrollHeight;
+        }
+      } catch (err) {
+        detailContainer.innerHTML = '<p style="color:var(--danger);text-align:center;padding:40px 0;">Failed to load ticket details.</p>';
+      }
+    }
+
+    window.submitReply = async function (e, ticketId) {
+      e.preventDefault();
+      const message = document.getElementById('reply-message').value.trim();
+      if (!message) return;
+      try {
+        const res = await API.tickets.addResponse(ticketId, message);
+        if (res.success) {
+          showToast('Reply sent!', 'success');
+          document.getElementById('reply-message').value = '';
+          await selectTicket(ticketId);
+        }
+      } catch (err) { console.error(err); }
+    };
+
+    window.updateTicketStatus = async function (ticketId) {
+      const status = document.getElementById('update-status-select').value;
+      try {
+        const res = await API.tickets.adminUpdateStatus(ticketId, status);
+        if (res.success) { showToast(`Status updated to ${status}`, 'success'); await loadTickets(); await selectTicket(ticketId); }
+      } catch (err) { console.error(err); }
+    };
+
+    window.switchTab = function (view) {
+      const myBtn = document.getElementById('btn-my-tickets');
+      const adminBtn = document.getElementById('btn-all-tickets');
+      const detailContainer = document.getElementById('ticket-detail-container');
+      selectedTicketId = null;
+      detailContainer.style.display = 'none';
+      if (view === 'admin') {
+        myBtn.classList.remove('active');
+        adminBtn.classList.add('active');
+        await loadTickets('admin');
+      } else {
+        adminBtn.classList.remove('active');
+        myBtn.classList.add('active');
+        await loadTickets('my');
+      }
+    };
+
+    function escapeHTML(str) {
+      return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+    }
+  </script>
+</body>
+</html>

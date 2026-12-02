@@ -1,100 +1,64 @@
-document.addEventListener('DOMContentLoaded', () => {
+/*
+ * UniMart — Wishlist
+ */
+document.addEventListener("DOMContentLoaded", () => {
   if (!API.auth.isAuthenticated()) {
-    showToast('Please login to view your wishlist', 'warning');
-    setTimeout(() => {
-      window.location.href = 'login.html';
-    }, 1000);
+    showToast("Please login to view your wishlist", "warning");
+    setTimeout(() => { window.location.href = "login.html"; }, 800);
     return;
   }
 
-  const grid = document.getElementById('wishlist-grid');
-  const loader = document.getElementById('wishlist-loading');
-  const emptyState = document.getElementById('wishlist-empty');
-
-  loadWishlist();
+  const grid = document.getElementById("wishlist-grid");
+  const loading = document.getElementById("wishlist-loading");
+  const empty = document.getElementById("wishlist-empty");
 
   async function loadWishlist() {
-    grid.innerHTML = '';
-    loader.style.display = 'block';
-    emptyState.style.display = 'none';
-
+    grid.innerHTML = "";
+    loading.classList.remove("hidden");
+    empty.classList.add("hidden");
     try {
       const res = await API.wishlist.get();
-      loader.style.display = 'none';
-
-      const items = res.data || [];
-
-      // Filter out items that might have a null product (if product was deleted)
-      const validItems = items.filter(item => item.productId && item.productId._id);
-
-      if (res.success && validItems.length > 0) {
-        grid.innerHTML = validItems.map(item => {
-          const prod = item.productId;
-          let specObj = {};
-          try {
-            if (prod.specifications && prod.specifications.startsWith('{')) {
-              specObj = JSON.parse(prod.specifications);
-            }
-          } catch(e) {}
-
-          const dorm = specObj.dorm || '';
-          const condClass = `badge-${prod.condition.toLowerCase().replace(' ', '-')}`;
-          
-          const mainImg = prod.images && prod.images.length > 0 
-            ? prod.images[0].url 
-            : 'https://images.unsplash.com/photo-1531403009284-440f080d1e12?w=500&auto=format&fit=crop&q=60';
-
-          return `
-            <div class="glass-card product-card" id="wish-card-${prod._id}">
-              <button class="wishlist-btn active" onclick="removeFromWishlistPage('${prod._id}')">
-                ❤️
-              </button>
-              
-              <div style="overflow:hidden; height:200px; background:var(--border);">
-                <img class="product-card-img" src="${mainImg}" alt="${prod.title}" onclick="window.location.href='product-details.html?id=${prod._id}'" style="cursor:pointer;">
+      const items = (res.success ? res.data : []).filter((it) => it.productId?._id);
+      if (!items.length) { empty.classList.remove("hidden"); grid.innerHTML = ""; loading.classList.add("hidden"); return; }
+      grid.innerHTML = items.map((item) => {
+        const prod = item.productId;
+        const spec = (prod.specifications || "").startsWith("{") ? JSON.parse(prod.specifications) : {};
+        const dorm = spec.dorm || "";
+        const mainImg = prod.images && prod.images.length ? prod.images[0].url : "https://images.unsplash.com/photo-1531403009284-440f080d1e12?w=600&auto=format&fit=crop&q=60";
+        return `
+          <div class="product-card" id="wish-card-${prod._id}">
+            <button class="wishlist-btn active" onclick="removeFromWishlist(${prod._id})">♡</button>
+            <img class="product-card-img" src="${mainImg}" alt="">
+            <div class="product-card-body">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <span class="badge badge-${prod.condition.toLowerCase().replace(" ", "-")}">${prod.condition}</span>
+                <span class="badge badge-category" data-category="${prod.category}">${prod.category}</span>
               </div>
-              
-              <div style="padding:16px; display:flex; flex-direction:column; gap:8px;">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <span class="badge ${condClass}">${prod.condition}</span>
-                  ${specObj.swap ? '<span class="badge badge-swap">Swap</span>' : ''}
-                </div>
-                
-                <h4 style="font-weight:700; font-size:1.1rem; cursor:pointer;" onclick="window.location.href='product-details.html?id=${prod._id}'">${prod.title}</h4>
-                <p style="font-size:1.25rem; font-weight:800; color:var(--primary);">₹${prod.price.toLocaleString()}</p>
-                ${dorm ? `<p style="font-size:0.8rem; color:var(--text-muted); margin-top:auto;">📍 ${dorm}</p>` : ''}
-              </div>
+              <h4 class="product-card-title">${escapeHtml(prod.title)}</h4>
+              <p class="product-card-price">Rs. ${Number(prod.price).toLocaleString("en-IN")}</p>
+              ${dorm ? `<p class="text-small text-muted">📍 ${escapeHtml(dorm)}</p>` : ""}
             </div>
-          `;
-        }).join('');
-      } else {
-        emptyState.style.display = 'block';
-      }
-    } catch(err) {
-      loader.style.display = 'none';
-      emptyState.style.display = 'block';
+          </div>
+        `;
+      }).join("");
+    } catch (e) {
+      loading.classList.add("hidden");
+      empty.classList.remove("hidden");
     }
   }
 
-  window.removeFromWishlistPage = async (productId) => {
+  window.removeFromWishlist = async (productId) => {
+    if (!API.auth.isAuthenticated()) { showToast("Please login", "warning"); window.location.href = "login.html"; return; }
     try {
-      const res = await API.wishlist.delete(productId);
+      const res = await API.wishlist.remove(productId);
       if (res.success) {
-        showToast('Removed from wishlist', 'success');
-        
-        // Remove from DOM directly
+        showToast("Removed from wishlist", "success");
         const card = document.getElementById(`wish-card-${productId}`);
-        if (card) {
-          card.remove();
-        }
-        
-        // Check if now empty
-        if (grid.children.length === 0) {
-          emptyState.style.display = 'block';
-        }
-      }
-    } catch(err) {
-      console.error(err);
-    }
+        if (card) card.remove();
+      } else { throw new Error(res.message); }
+    } catch (err) { showToast(err.message, "danger"); }
   };
+
+  loadWishlist();
+  function escapeHtml(str) { return String(str).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m])); }
 });

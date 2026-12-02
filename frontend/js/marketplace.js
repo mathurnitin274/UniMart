@@ -1,369 +1,399 @@
-document.addEventListener('DOMContentLoaded', () => {
-  let allProducts = [];
-  let userWishlist = new Set();
-  let selectedConditions = new Set();
+/* ============================================================================
+   UniMart — marketplace
+   Search, category / condition / price / subcategory filters, sorting, paging.
+   ========================================================================== */
+(function () {
+  'use strict';
 
-  const productsGrid = document.getElementById('products-grid');
-  const loadingState = document.getElementById('loading-state');
-  const emptyState = document.getElementById('empty-state');
-  const searchInput = document.getElementById('search-input');
-  const sortSelect = document.getElementById('sort-select');
-  
-  let selectedCategory = '';
-  let selectedSubcategory = '';
-  const subcategoryPillsRow = document.getElementById('subcategory-pills-row');
-  const subcategoryPillsList = document.getElementById('subcategory-pills-list');
+  const { esc, productCard, bindWishButtons, debounce, param } = window.UI;
+
+  const CATEGORIES = [
+    'Electronics', 'Books', 'Furniture', 'Clothing',
+    'Sports', 'Accessories', 'Tickets', 'Other',
+  ];
+  const CONDITIONS = ['New', 'Like New', 'Good', 'Fair'];
 
   const SUBCATEGORIES = {
-    'Electronics': [
-      'Laptops & Computers',
-      'Mobile Phones & Tablets',
-      'Refrigerators & Appliances',
-      'Audio & Headphones',
-      'Other Electronics'
-    ],
-    'Books': [
-      'Textbooks & Academic',
-      'Exam Prep (GATE, GRE, etc.)',
-      'Fiction & Literature',
-      'Other Books'
-    ],
-    'Furniture': [
-      'Study Tables & Desks',
-      'Chairs & Seating',
-      'Beds & Mattresses',
-      'Storage (Wardrobes, Racks)',
-      'Other Furniture'
-    ],
-    'Clothing': [
-      'Winter Wear & Hoodies',
-      'T-Shirts & Shirts',
-      'Shoes & Sneakers',
-      'Other Clothing'
-    ],
-    'Sports': [
-      'Fitness Equipment',
-      'Bicycles',
-      'Sports Gear & Rackets',
-      'Other Sports'
-    ],
-    'Accessories': [
-      'Bags & Backpacks',
-      'Watches & Wearables',
-      'Other Accessories'
-    ],
-    'Other': [
-      'Lab Coats & Drafters',
-      'Miscellaneous'
-    ]
+    Electronics: ['Laptops & Computers', 'Mobile Phones & Tablets', 'Audio & Headphones', 'Cameras', 'Other Electronics'],
+    Books: ['Textbooks & Academic', 'Exam Prep', 'Fiction & Literature', 'Other Books'],
+    Furniture: ['Study Tables & Desks', 'Chairs & Seating', 'Beds & Mattresses', 'Storage', 'Other Furniture'],
+    Clothing: ['Winter Wear & Hoodies', 'T-Shirts & Shirts', 'Shoes & Sneakers', 'Other Clothing'],
+    Sports: ['Fitness Equipment', 'Bicycles', 'Sports Gear & Rackets', 'Other Sports'],
+    Accessories: ['Bags & Backpacks', 'Watches & Wearables', 'Other Accessories'],
+    Tickets: ['Train Ticket', 'Bus Ticket', 'Event Ticket', 'Movie Ticket', 'Other Ticket'],
+    Other: ['Lab Coats & Drafters', 'Miscellaneous'],
   };
 
-  // Initialize page
-  initPage();
+  const state = {
+    q: '',
+    categories: new Set(),
+    conditions: new Set(),
+    subcategory: '',
+    minPrice: '',
+    maxPrice: '',
+    sort: 'newest',
+    page: 1,
+    limit: 12,
+    totalPages: 1,
+    total: 0,
+  };
 
-  async function initPage() {
-    // If logged in, fetch user wishlist first to show correct icons
-    if (API.auth.isAuthenticated()) {
-      try {
-        const wishlistData = await API.wishlist.get();
-        if (wishlistData.success && wishlistData.data) {
-          wishlistData.data.forEach(item => {
-            const prodId = item.productId?._id || item.productId || item._id;
-            if (prodId) userWishlist.add(prodId);
-          });
+  let wishlisted = new Set();
+
+  const el = {};
+  function cacheEls() {
+    el.grid = document.getElementById('results-grid');
+    el.loading = document.getElementById('results-loading');
+    el.empty = document.getElementById('results-empty');
+    el.summary = document.getElementById('results-summary');
+    el.pagination = document.getElementById('pagination');
+    el.pageLabel = document.getElementById('page-label');
+    el.prev = document.getElementById('prev-page');
+    el.next = document.getElementById('next-page');
+    el.catChips = document.getElementById('category-chips');
+    el.condChips = document.getElementById('condition-chips');
+    el.subSelect = document.getElementById('subcategory-select');
+    el.minPrice = document.getElementById('min-price');
+    el.maxPrice = document.getElementById('max-price');
+    el.advanced = document.getElementById('advanced-filters');
+    el.clearBtn = document.getElementById('clear-filters');
+    el.pills = document.getElementById('active-filter-pills');
+    el.title = document.getElementById('market-title');
+    el.subtitle = document.getElementById('market-subtitle');
+  }
+
+  /* --------------------------------------------------------------- render UI */
+  function renderCategoryChips() {
+    el.catChips.innerHTML =
+      `<button class="chip${state.categories.size === 0 ? ' active' : ''}" data-cat="">All</button>` +
+      CATEGORIES.map(
+        (c) =>
+          `<button class="chip${state.categories.has(c) ? ' active' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`
+      ).join('');
+  }
+
+  function renderConditionChips() {
+    el.condChips.innerHTML = CONDITIONS.map(
+      (c) =>
+        `<button class="chip${state.conditions.has(c) ? ' active' : ''}" data-cond="${esc(c)}">${esc(c)}</button>`
+    ).join('');
+  }
+
+  function renderSubcategories() {
+    const cats = Array.from(state.categories);
+    let options = [];
+    if (cats.length === 1) options = SUBCATEGORIES[cats[0]] || [];
+
+    el.subSelect.innerHTML =
+      '<option value="">All subcategories</option>' +
+      options.map((s) => `<option value="${esc(s)}"${state.subcategory === s ? ' selected' : ''}>${esc(s)}</option>`).join('');
+
+    el.subSelect.disabled = options.length === 0;
+    if (!options.length) state.subcategory = '';
+  }
+
+  function renderActivePills() {
+    const pills = [];
+    if (state.q) pills.push({ type: 'q', label: `“${state.q}”` });
+    state.categories.forEach((c) => pills.push({ type: 'cat', label: c, value: c }));
+    state.conditions.forEach((c) => pills.push({ type: 'cond', label: c, value: c }));
+    if (state.subcategory) pills.push({ type: 'subcat', label: state.subcategory, value: state.subcategory });
+    if (state.minPrice) pills.push({ type: 'min', label: `≥ ₹${state.minPrice}`, value: state.minPrice });
+    if (state.maxPrice) pills.push({ type: 'max', label: `≤ ₹${state.maxPrice}`, value: state.maxPrice });
+
+    el.pills.innerHTML = pills
+      .map(
+        (p) =>
+          `<button class="chip active" data-remove="${p.type}" data-value="${esc(p.value || '')}" title="Remove filter">${esc(p.label)} ✕</button>`
+      )
+      .join('');
+
+    el.clearBtn.style.display = pills.length ? 'inline-flex' : 'none';
+  }
+
+  function renderHeading() {
+    const cats = Array.from(state.categories);
+    if (state.q) {
+      el.title.textContent = `Results for “${state.q}”`;
+      el.subtitle.textContent = 'Listings matching your search.';
+    } else if (cats.length === 1) {
+      el.title.textContent = cats[0];
+      el.subtitle.textContent = `Everything currently available in ${cats[0].toLowerCase()}.`;
+    } else {
+      el.title.textContent = 'Everything on campus';
+      el.subtitle.textContent = 'Browse what other students are selling right now.';
+    }
+  }
+
+  function renderProducts(list) {
+    el.grid.innerHTML = list
+      .map((p) => productCard(p, { wishlisted: wishlisted.has(String(p._id)) }))
+      .join('');
+
+    bindWishButtons(el.grid, (id, added) => {
+      if (added) wishlisted.add(id);
+      else wishlisted.delete(id);
+    });
+  }
+
+  function renderPagination() {
+    if (state.totalPages <= 1) {
+      el.pagination.style.display = 'none';
+      return;
+    }
+    el.pagination.style.display = 'flex';
+    el.pageLabel.textContent = `Page ${state.page} of ${state.totalPages}`;
+    el.prev.disabled = state.page <= 1;
+    el.next.disabled = state.page >= state.totalPages;
+  }
+
+  /* ------------------------------------------------------------------ fetch */
+  async function fetchProducts() {
+    el.loading.classList.remove('hidden');
+    el.empty.classList.add('hidden');
+    el.grid.innerHTML = '';
+
+    const params = { page: state.page, limit: state.limit, sort: state.sort };
+    if (state.q) params.q = state.q;
+    if (state.categories.size) params.category = Array.from(state.categories);
+    if (state.conditions.size) params.condition = Array.from(state.conditions);
+    if (state.subcategory) params.subcategory = state.subcategory;
+    if (state.minPrice) params.minPrice = state.minPrice;
+    if (state.maxPrice) params.maxPrice = state.maxPrice;
+
+    try {
+      const res = await window.API.products.list(params);
+      const list = (res && res.data) || [];
+      const pg = (res && res.pagination) || {};
+
+      state.total = pg.total || 0;
+      state.totalPages = pg.pages || 1;
+
+      el.summary.textContent = state.total
+        ? `${state.total.toLocaleString('en-IN')} listing${state.total === 1 ? '' : 's'} found`
+        : 'No listings found';
+
+      if (!list.length) {
+        el.grid.innerHTML = '';
+        el.empty.classList.remove('hidden');
+      } else {
+        renderProducts(list);
+      }
+
+      renderPagination();
+      syncURL();
+    } catch (err) {
+      el.grid.innerHTML = `
+        <div class="empty" style="grid-column:1/-1">
+          <div class="empty-icon">⚠</div>
+          <h3>Couldn't load the marketplace</h3>
+          <p>${esc(err.message)}</p>
+          <button class="btn btn-secondary btn-sm" onclick="location.reload()">Try again</button>
+        </div>`;
+      el.summary.textContent = 'Error loading listings';
+      el.pagination.style.display = 'none';
+    } finally {
+      el.loading.classList.add('hidden');
+    }
+  }
+
+  function syncURL() {
+    const usp = new URLSearchParams();
+    if (state.q) usp.set('q', state.q);
+    if (state.categories.size) usp.set('category', Array.from(state.categories).join(','));
+    if (state.conditions.size) usp.set('condition', Array.from(state.conditions).join(','));
+    if (state.subcategory) usp.set('subcategory', state.subcategory);
+    if (state.minPrice) usp.set('minPrice', state.minPrice);
+    if (state.maxPrice) usp.set('maxPrice', state.maxPrice);
+    if (state.sort !== 'newest') usp.set('sort', state.sort);
+    if (state.page > 1) usp.set('page', state.page);
+
+    const qs = usp.toString();
+    const url = window.location.pathname + (qs ? '?' + qs : '');
+    window.history.replaceState(null, '', url);
+  }
+
+  function resetPageAndFetch() {
+    state.page = 1;
+    fetchProducts();
+  }
+
+  /* ------------------------------------------------------------------ wiring */
+  function readURL() {
+    state.q = param('q') || '';
+    const cats = (param('category') || '').split(',').filter(Boolean);
+    state.categories = new Set(cats.filter((c) => CATEGORIES.includes(c)));
+    const conds = (param('condition') || '').split(',').filter(Boolean);
+    state.conditions = new Set(conds.filter((c) => CONDITIONS.includes(c)));
+    state.subcategory = param('subcategory') || '';
+    state.minPrice = param('minPrice') || '';
+    state.maxPrice = param('maxPrice') || '';
+    state.sort = param('sort') || 'newest';
+    state.page = Math.max(1, parseInt(param('page'), 10) || 1);
+
+    el.minPrice.value = state.minPrice;
+    el.maxPrice.value = state.maxPrice;
+    document.getElementById('sort-select').value = state.sort;
+
+    if (state.categories.size || state.conditions.size || state.minPrice || state.maxPrice) {
+      el.advanced.classList.remove('hidden');
+    }
+  }
+
+  function wire() {
+    el.catChips.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-cat]');
+      if (!btn) return;
+      const cat = btn.getAttribute('data-cat');
+
+      if (!cat) {
+        state.categories.clear();
+      } else if (state.categories.has(cat)) {
+        state.categories.delete(cat);
+      } else {
+        state.categories.add(cat);
+      }
+
+      state.subcategory = '';
+      renderCategoryChips();
+      renderSubcategories();
+      renderActivePills();
+      renderHeading();
+      resetPageAndFetch();
+    });
+
+    el.condChips.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-cond]');
+      if (!btn) return;
+      const cond = btn.getAttribute('data-cond');
+      if (state.conditions.has(cond)) state.conditions.delete(cond);
+      else state.conditions.add(cond);
+      renderConditionChips();
+      renderActivePills();
+      resetPageAndFetch();
+    });
+
+    el.subSelect.addEventListener('change', () => {
+      state.subcategory = el.subSelect.value;
+      renderActivePills();
+      resetPageAndFetch();
+    });
+
+    document.getElementById('apply-filters').addEventListener('click', () => {
+      state.minPrice = el.minPrice.value.trim();
+      state.maxPrice = el.maxPrice.value.trim();
+      renderActivePills();
+      resetPageAndFetch();
+    });
+
+    [el.minPrice, el.maxPrice].forEach((input) => {
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          document.getElementById('apply-filters').click();
         }
-      } catch (err) {
-        console.error('Failed to fetch wishlist', err);
+      });
+    });
+
+    document.getElementById('toggle-filters').addEventListener('click', (e) => {
+      const hidden = el.advanced.classList.toggle('hidden');
+      e.target.textContent = hidden ? 'More filters ▾' : 'Fewer filters ▴';
+    });
+
+    document.getElementById('reset-filters').addEventListener('click', () => {
+      state.categories.clear();
+      state.conditions.clear();
+      state.subcategory = '';
+      state.minPrice = '';
+      state.maxPrice = '';
+      el.minPrice.value = '';
+      el.maxPrice.value = '';
+      renderCategoryChips();
+      renderConditionChips();
+      renderSubcategories();
+      renderActivePills();
+      renderHeading();
+      resetPageAndFetch();
+    });
+
+    el.clearBtn.addEventListener('click', () => {
+      document.getElementById('reset-filters').click();
+    });
+
+    el.pills.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-remove]');
+      if (!btn) return;
+      const type = btn.getAttribute('data-remove');
+      const value = btn.getAttribute('data-value');
+
+      if (type === 'q') state.q = '';
+      else if (type === 'cat') state.categories.delete(value);
+      else if (type === 'cond') state.conditions.delete(value);
+      else if (type === 'subcat') state.subcategory = '';
+      else if (type === 'min') {
+        state.minPrice = '';
+        el.minPrice.value = '';
+      } else if (type === 'max') {
+        state.maxPrice = '';
+        el.maxPrice.value = '';
+      }
+
+      renderCategoryChips();
+      renderConditionChips();
+      renderSubcategories();
+      renderActivePills();
+      renderHeading();
+      resetPageAndFetch();
+    });
+
+    document.getElementById('sort-select').addEventListener('change', (e) => {
+      state.sort = e.target.value;
+      resetPageAndFetch();
+    });
+
+    el.prev.addEventListener('click', () => {
+      if (state.page > 1) {
+        state.page -= 1;
+        fetchProducts();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    });
+
+    el.next.addEventListener('click', () => {
+      if (state.page < state.totalPages) {
+        state.page += 1;
+        fetchProducts();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    });
+  }
+
+  /* -------------------------------------------------------------------- boot */
+  async function boot() {
+    cacheEls();
+
+    if (window.Session.isAuthed()) {
+      try {
+        const res = await window.API.wishlist.ids();
+        wishlisted = new Set((res && res.data) || []);
+      } catch {
+        wishlisted = new Set();
       }
     }
 
-    // Parse URL query parameters
-    const urlParams = new URLSearchParams(window.location.search);
-    const qParam = urlParams.get('q');
-    const catParam = urlParams.get('category');
-    const subcatParam = urlParams.get('subcategory');
-
-    if (qParam) {
-      searchInput.value = qParam;
-    }
-    if (catParam) {
-      selectedCategory = catParam;
-      syncCategoryPill(catParam);
-    }
-    if (subcatParam) {
-      selectedSubcategory = subcatParam;
-    }
-
-    // Set up filter change listeners
-    setupFilters();
-    
-    // Render initial subcategories if category was loaded from URL
-    if (selectedCategory) {
-      renderSubcategoryPills(selectedCategory);
-    }
-    
-    // Fetch products
+    readURL();
+    renderCategoryChips();
+    renderConditionChips();
+    renderSubcategories();
+    renderActivePills();
+    renderHeading();
+    wire();
     await fetchProducts();
   }
 
-  function syncCategoryPill(categoryName) {
-    const pills = document.querySelectorAll('.category-pill');
-    pills.forEach(pill => {
-      if (pill.getAttribute('data-category') === (categoryName || '')) {
-        pill.classList.add('active');
-      } else {
-        pill.classList.remove('active');
-      }
-    });
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
   }
-
-  function getRelativeTime(dateString) {
-    if (!dateString) return 'Just now';
-    const now = new Date();
-    const date = new Date(dateString);
-    const diffMs = now - date;
-    const diffMins = Math.floor(diffMs / 60000);
-    const diffHours = Math.floor(diffMins / 60);
-    const diffDays = Math.floor(diffHours / 24);
-
-    if (diffMins < 1) return 'Just now';
-    if (diffMins < 60) return `${diffMins}m ago`;
-    if (diffHours < 24) return `${diffHours}h ago`;
-    if (diffDays === 1) return 'Yesterday';
-    if (diffDays < 30) return `${diffDays}d ago`;
-    
-    return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
-  }
-
-  function setupFilters() {
-    // Debounce search input
-    let searchTimeout;
-    searchInput.addEventListener('input', () => {
-      clearTimeout(searchTimeout);
-      searchTimeout = setTimeout(fetchProducts, 400);
-    });
-    
-    // Category pills click triggers search fetch
-    const pills = document.querySelectorAll('.category-pill');
-    pills.forEach(pill => {
-      pill.addEventListener('click', () => {
-        const cat = pill.getAttribute('data-category');
-        selectedCategory = cat;
-        selectedSubcategory = ''; // reset subcategory on main category change
-        syncCategoryPill(cat);
-        renderSubcategoryPills(cat);
-        fetchProducts();
-      });
-    });
-  }
-
-  function renderSubcategoryPills(category) {
-    if (!subcategoryPillsRow || !subcategoryPillsList) return;
-
-    const list = SUBCATEGORIES[category];
-    if (!list || list.length === 0) {
-      subcategoryPillsRow.style.display = 'none';
-      subcategoryPillsList.innerHTML = '';
-      return;
-    }
-
-    // Generate HTML for subcategories including "All [Category]"
-    let html = `<button class="subcategory-pill ${selectedSubcategory === '' ? 'active' : ''}" data-subcategory="">All ${category}</button>`;
-    
-    list.forEach(sub => {
-      html += `<button class="subcategory-pill ${selectedSubcategory === sub ? 'active' : ''}" data-subcategory="${sub}">${sub}</button>`;
-    });
-
-    subcategoryPillsList.innerHTML = html;
-    subcategoryPillsRow.style.display = 'flex';
-
-    // Bind event listeners to new subcategory pills
-    const subPills = subcategoryPillsList.querySelectorAll('.subcategory-pill');
-    subPills.forEach(subPill => {
-      subPill.addEventListener('click', () => {
-        const sub = subPill.getAttribute('data-subcategory');
-        selectedSubcategory = sub;
-        
-        // Highlight active subcategory pill
-        subPills.forEach(p => p.classList.toggle('active', p.getAttribute('data-subcategory') === sub));
-        
-        fetchProducts();
-      });
-    });
-
-    // Sort
-    sortSelect.addEventListener('change', renderProducts);
-  }
-
-  async function fetchProducts() {
-    productsGrid.innerHTML = '';
-    loadingState.style.display = 'block';
-    emptyState.style.display = 'none';
-
-    // Construct server-side parameters
-    const params = {
-      status: 'available' // Only list available items
-    };
-
-    if (searchInput.value.trim()) params.q = searchInput.value.trim();
-    if (selectedCategory) params.category = selectedCategory;
-    if (selectedSubcategory) params.subcategory = selectedSubcategory;
-
-    try {
-      const data = await API.products.getAll(params);
-      if (data.success) {
-        allProducts = data.data || [];
-        renderProducts();
-      } else {
-        allProducts = [];
-        renderProducts();
-      }
-    } catch (err) {
-      loadingState.style.display = 'none';
-      emptyState.style.display = 'block';
-    }
-  }
-
-  function renderProducts() {
-    loadingState.style.display = 'none';
-    
-    let filtered = [...allProducts];
-
-    // Apply sorting
-    const sortBy = sortSelect.value;
-    if (sortBy === 'newest') {
-      filtered.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-    } else if (sortBy === 'price-low') {
-      filtered.sort((a, b) => a.price - b.price);
-    } else if (sortBy === 'price-high') {
-      filtered.sort((a, b) => b.price - a.price);
-    }
-
-    // Breadcrumb and Category Hero Banner dynamic updates
-    const breadcrumbCategory = document.getElementById('breadcrumb-category');
-    const breadcrumbCategoryName = document.getElementById('breadcrumb-category-name');
-    const bannerTitle = document.getElementById('banner-title');
-    const bannerCountText = document.getElementById('banner-count-text');
-    const resultsCount = document.getElementById('results-count');
-
-    // Breadcrumbs Category Name
-    if (selectedCategory) {
-      if (breadcrumbCategory) breadcrumbCategory.style.display = 'inline';
-      if (breadcrumbCategoryName) breadcrumbCategoryName.textContent = selectedCategory;
-    } else {
-      if (breadcrumbCategory) breadcrumbCategory.style.display = 'none';
-    }
-
-    // Dynamic banner title
-    if (searchInput.value.trim()) {
-      if (bannerTitle) bannerTitle.textContent = `Search: "${searchInput.value.trim()}"`;
-    } else if (selectedCategory) {
-      if (bannerTitle) bannerTitle.textContent = selectedCategory;
-    } else {
-      if (bannerTitle) bannerTitle.textContent = 'Campus Marketplace';
-    }
-
-    // Count updates
-    const countStr = `${filtered.length.toLocaleString()} listing${filtered.length === 1 ? '' : 's'} available`;
-    if (bannerCountText) bannerCountText.textContent = countStr;
-
-    if (resultsCount) {
-      resultsCount.style.display = 'block';
-      resultsCount.textContent = `${filtered.length.toLocaleString()} result${filtered.length === 1 ? '' : 's'} found`;
-    }
-
-    // 3. Render
-    if (filtered.length === 0) {
-      productsGrid.innerHTML = '';
-      emptyState.style.display = 'block';
-      return;
-    }
-
-    emptyState.style.display = 'none';
-    
-    productsGrid.innerHTML = filtered.map(prod => {
-      // Decode specifications JSON
-      let specObj = {};
-      try {
-        if (prod.specifications && prod.specifications.startsWith('{')) {
-          specObj = JSON.parse(prod.specifications);
-        }
-      } catch(e) {}
-
-      const hasSwap = specObj.swap;
-      const dorm = specObj.location || specObj.dorm || '';
-
-      const condClass = `badge-${prod.condition.toLowerCase().replace(' ', '-')}`;
-      const isWishlisted = userWishlist.has(prod._id);
-      
-      const mainImg = prod.images && prod.images.length > 0 
-        ? prod.images[0].url 
-        : 'https://images.unsplash.com/photo-1531403009284-440f080d1e12?w=500&auto=format&fit=crop&q=60';
-
-      const timeString = getRelativeTime(prod.createdAt);
-
-      return `
-        <div class="glass-card product-card" data-id="${prod._id}">
-          <button class="wishlist-btn ${isWishlisted ? 'active' : ''}" onclick="event.stopPropagation(); toggleWishlist('${prod._id}', this)">
-            ${isWishlisted ? '❤️' : '🤍'}
-          </button>
-          
-          <div style="overflow:hidden; height:200px; background:var(--border);">
-            <img class="product-card-img" src="${mainImg}" alt="${prod.title}" onclick="window.location.href='product-details.html?id=${prod._id}'" style="cursor:pointer;">
-          </div>
-          
-          <div style="padding:16px; flex:1; display:flex; flex-direction:column; gap:8px;">
-            <div style="display:flex; justify-content:space-between; align-items:start;">
-              <span class="badge ${condClass}">${prod.condition}</span>
-              ${hasSwap ? '<span class="badge badge-swap">Swap</span>' : ''}
-            </div>
-            
-            <h4 style="font-size:1.05rem; font-weight:700; cursor:pointer; color:var(--text); line-weight:1.4;" onclick="window.location.href='product-details.html?id=${prod._id}'">${prod.title}</h4>
-            
-            <p style="font-size:1.25rem; font-weight:800; color:var(--primary); margin: 4px 0 2px 0;">INR ${prod.price.toLocaleString()}</p>
-            
-            <p style="font-size:0.82rem; color:var(--text-muted); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; margin-top:auto; border-top:1px solid var(--border); padding-top:8px;">
-              <span>📍 ${dorm || 'Campus'}</span>
-              <span>🕒 ${timeString}</span>
-            </p>
-          </div>
-        </div>
-      `;
-    }).join('');
-  }
-
-  // Exposed globally to handle click binding inside template string
-  window.toggleWishlist = async (productId, button) => {
-    if (!API.auth.isAuthenticated()) {
-      showToast('Please login to wishlist items', 'warning');
-      setTimeout(() => {
-        window.location.href = 'login.html';
-      }, 800);
-      return;
-    }
-
-    const isActive = button.classList.contains('active');
-    
-    try {
-      if (isActive) {
-        const data = await API.wishlist.delete(productId);
-        if (data.success) {
-          userWishlist.delete(productId);
-          button.classList.remove('active');
-          button.innerHTML = '🤍';
-          showToast('Removed from wishlist', 'success');
-        }
-      } else {
-        const data = await API.wishlist.add(productId);
-        if (data.success) {
-          userWishlist.add(productId);
-          button.classList.add('active');
-          button.innerHTML = '❤️';
-          showToast('Added to wishlist!', 'success');
-        }
-      }
-    } catch(err) {
-      console.error(err);
-    }
-  };
-});
+})();

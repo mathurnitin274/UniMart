@@ -27,6 +27,9 @@ const getMockContent = ({ title, condition, usage, specifications }) => {
   } else if (lowerTitle.includes('bag') || lowerTitle.includes('backpack') || lowerTitle.includes('watch') || lowerTitle.includes('wallet') || lowerTitle.includes('accessory')) {
     category = 'Accessories';
     priceRange = '₹300 - ₹900';
+  } else if (lowerTitle.includes('ticket') || lowerTitle.includes('pass') || lowerTitle.includes('booking') || lowerTitle.includes('flight') || lowerTitle.includes('train') || lowerTitle.includes('bus') || lowerTitle.includes('concert') || lowerTitle.includes('show')) {
+    category = 'Tickets';
+    priceRange = '₹500 - ₹2,000';
   }
 
   const specStr = specifications ? ` Specifications: ${specifications}.` : '';
@@ -61,7 +64,7 @@ Specifications: ${specifications || 'Not specified'}
 Rules:
 - description: 2-4 sentences, friendly and honest for students
 - priceRange: realistic INR range for Indian college resale market
-- category: one of Electronics, Books, Furniture, Clothing, Sports, Accessories, Other`;
+- category: one of Electronics, Books, Furniture, Clothing, Sports, Accessories, Tickets, Other`;
 
   const result = await model.generateContent(prompt);
   const text = result.response.text().trim();

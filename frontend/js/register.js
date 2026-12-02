@@ -1,156 +1,245 @@
-document.addEventListener('DOMContentLoaded', () => {
-  // If already logged in, redirect to marketplace
-  if (API.auth.isAuthenticated()) {
-    window.location.href = 'marketplace.html';
-    return;
+/* ============================================================================
+   UniMart — registration
+   Registers directly when OTP delivery is unavailable; shows the OTP modal
+   only when the backend reports a code was actually sent.
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  const { param } = window.UI;
+
+  const form = document.getElementById('register-form');
+  const alertBox = document.getElementById('register-alert');
+  const submitBtn = document.getElementById('register-submit');
+  const passwordInput = document.getElementById('password');
+  const pwHint = document.getElementById('pw-hint');
+
+  function nextUrl() {
+    const target = param('redirect');
+    if (target && !/^https?:\/\//i.test(target) && !target.startsWith('//')) return target;
+    return 'marketplace.html';
   }
 
-  const registerForm = document.getElementById('register-form');
-  const emailInput = document.getElementById('email');
-  const emailBadge = document.getElementById('email-badge');
+  function showError(message) {
+    alertBox.textContent = message;
+    alertBox.classList.remove('hidden');
+    alertBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
 
+  function clearError() {
+    alertBox.classList.add('hidden');
+    alertBox.textContent = '';
+  }
 
+  function setBusy(busy, label) {
+    submitBtn.disabled = busy;
+    submitBtn.textContent = busy ? label || 'Creating…' : 'Create account';
+  }
 
-  if (registerForm) {
-    registerForm.addEventListener('submit', async (e) => {
+  function readForm() {
+    return {
+      name: document.getElementById('name').value.trim(),
+      email: document.getElementById('email').value.trim(),
+      password: passwordInput.value,
+      phone: document.getElementById('phone').value.trim(),
+      college: document.getElementById('college').value.trim(),
+      department: document.getElementById('department').value.trim(),
+      year: document.getElementById('year').value,
+    };
+  }
+
+  function validate(data) {
+    if (!data.name) return 'Enter your full name.';
+    if (!/^\S+@\S+\.\S+$/.test(data.email)) return 'Enter a valid email address.';
+    if (data.password.length < 6) return 'Your password must be at least 6 characters.';
+    if (!data.college) return 'Enter your college name.';
+    if (!data.department) return 'Enter your department.';
+    if (!data.year) return 'Select your year of study.';
+    if (!document.getElementById('agree').checked)
+      return 'Please accept the terms to continue.';
+    return null;
+  }
+
+  function done(message) {
+    showToast(message || 'Account created — welcome to UniMart!', 'success');
+    setTimeout(() => {
+      window.location.href = nextUrl();
+    }, 480);
+  }
+
+  if (form) {
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      clearError();
 
-      const name = document.getElementById('name').value.trim();
-      const email = document.getElementById('email').value.trim();
-      const password = document.getElementById('password').value;
-      const college = document.getElementById('college').value.trim();
-      const department = document.getElementById('department').value.trim();
-      const year = document.getElementById('year').value;
-      const phone = document.getElementById('phone').value.trim();
-
-      const fileInput = document.getElementById('profileImage');
-      let profileImageBase64 = "";
-
-      if (!name || !email || !password || !college || !department || !year) {
-        showToast('Please fill in all required fields', 'warning');
+      const data = readForm();
+      const problem = validate(data);
+      if (problem) {
+        showError(problem);
         return;
       }
 
-      const submitBtn = registerForm.querySelector('button[type="submit"]');
-      const originalText = submitBtn.textContent;
-      submitBtn.disabled = true;
-      submitBtn.textContent = 'Sending OTP...';
-
-      if (fileInput && fileInput.files && fileInput.files[0]) {
-        try {
-          const toBase64 = file => new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.readAsDataURL(file);
-            reader.onload = () => resolve(reader.result);
-            reader.onerror = error => reject(error);
-          });
-          profileImageBase64 = await toBase64(fileInput.files[0]);
-        } catch (err) {
-          console.error("Failed to convert profile image", err);
-        }
-      }
+      setBusy(true);
 
       const payload = {
-        name,
-        email,
-        password,
-        college,
-        department,
-        year
+        name: data.name,
+        email: data.email,
+        password: data.password,
+        college: data.college,
+        department: data.department,
+        year: data.year,
       };
-
-      if (phone) payload.phone = phone;
-      if (profileImageBase64) payload.profileImage = profileImageBase64;
+      if (data.phone) payload.phone = data.phone;
 
       try {
-        const openRegisterOtpModal = (currentOtp) => {
-          showOtpModal(
-            phone || email,
-            async (otp, closeModal) => {
-              try {
-                const data = await API.auth.register({ ...payload, otp });
-                if (data.success) {
-                  showToast('Account created successfully!', 'success');
-                  closeModal();
-                  setTimeout(() => {
-                    window.location.href = 'marketplace.html';
-                  }, 1000);
-                }
-              } catch (err) {
-                throw err;
-              }
-            },
-            async () => {
-              const resendRes = await API.auth.sendOtp({ email, phone });
-              openRegisterOtpModal(resendRes.otp);
-            },
-            currentOtp
-          );
-        };
-        
-        const initialRes = await API.auth.sendOtp({ email, phone });
-        
-        // Reset submit button text
-        submitBtn.disabled = false;
-        submitBtn.textContent = originalText;
-
-        openRegisterOtpModal(initialRes.otp);
-      } catch (err) {
-        submitBtn.disabled = false;
-        submitBtn.textContent = originalText;
-      }
-    });
-  }
-
-  // Google Sign-In initialization
-  async function initGoogleSignIn() {
-    try {
-      const res = await API.auth.getGoogleClientId();
-      const clientId = res.clientId;
-
-      if (clientId) {
-        google.accounts.id.initialize({
-          client_id: clientId,
-          callback: async (response) => {
-            try {
-              const payload = {
-                idToken: response.credential,
-                googleVerified: true
-              };
-
-              const loginRes = await API.auth.googleLogin(payload);
-              if (loginRes.success) {
-                showToast("Google sign-in successful!", "success");
-                setTimeout(() => {
-                  window.location.href = "marketplace.html";
-                }, 1000);
-              }
-            } catch (err) {
-              showToast(err.message || "Google Authentication failed", "danger");
-            }
-          }
-        });
-
-        google.accounts.id.renderButton(
-          document.getElementById('google-login-button-container'),
-          { theme: 'outline', size: 'large', width: '100%', text: 'continue_with' }
-        );
-      } else {
-        const container = document.getElementById('google-login-button-container');
-        if (container) {
-          container.innerHTML = `<p style="color:var(--text-muted); font-size:0.85rem; text-align:center; padding:10px; border:1px dashed var(--border); border-radius:var(--radius-sm); width: 100%;">Google Sign-in not configured. Set GOOGLE_CLIENT_ID in backend/.env</p>`;
+        // Ask the server for a code. When email is not configured this returns
+        // `delivered: false` and registration proceeds without an OTP.
+        let otpRequired = true;
+        try {
+          const otpRes = await window.API.auth.sendOtp({ email: data.email });
+          otpRequired = !!(otpRes && otpRes.delivered);
+        } catch {
+          otpRequired = false;
         }
-      }
-    } catch (err) {
-      console.error("Failed to initialize Google Sign-In:", err);
-    }
-  }
 
-  if (window.google) {
-    initGoogleSignIn();
-  } else {
-    window.addEventListener('load', () => {
-      if (window.google) initGoogleSignIn();
+        if (otpRequired) {
+          setBusy(false);
+          window.showOtpModal({
+            target: data.phone || data.email,
+            onVerify: async (code, close) => {
+              const res = await window.API.auth.register({ ...payload, otp: code });
+              if (res && res.success) {
+                close();
+                done();
+              } else {
+                throw new Error((res && res.message) || 'Registration failed');
+              }
+            },
+            onResend: async () => {
+              await window.API.auth.sendOtp({ email: data.email });
+            },
+          });
+          return;
+        }
+
+        const res = await window.API.auth.register(payload);
+        if (res && res.success) {
+          done();
+        } else {
+          throw new Error((res && res.message) || 'Registration failed');
+        }
+      } catch (err) {
+        setBusy(false);
+        showError(err.message || 'Could not create your account.');
+      }
     });
   }
-});
+
+  /* -------------------------------------------------------- password toggle */
+  const toggleBtn = document.getElementById('toggle-password');
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      const showing = passwordInput.type === 'text';
+      passwordInput.type = showing ? 'password' : 'text';
+      toggleBtn.textContent = showing ? '👁' : '🙈';
+    });
+  }
+
+  if (passwordInput && pwHint) {
+    passwordInput.addEventListener('input', () => {
+      const len = passwordInput.value.length;
+      if (!len) {
+        pwHint.textContent = 'Use 6 or more characters.';
+        pwHint.style.color = '';
+      } else if (len < 6) {
+        pwHint.textContent = `${6 - len} more character${6 - len === 1 ? '' : 's'} needed.`;
+        pwHint.style.color = 'var(--danger)';
+      } else {
+        pwHint.textContent = 'Looks good.';
+        pwHint.style.color = 'var(--success)';
+      }
+    });
+  }
+
+  /* ------------------------------------------------------- Google Sign-In */
+  async function initGoogle() {
+    const host = document.getElementById('google-container');
+    if (!host) return;
+
+    let clientId = '';
+    try {
+      const res = await window.API.auth.googleClientId();
+      clientId = (res && res.clientId) || '';
+    } catch {
+      clientId = '';
+    }
+
+    if (!clientId) {
+      host.innerHTML = `
+        <button type="button" class="btn btn-secondary btn-block" id="google-fallback">
+          <span style="font-weight:800;letter-spacing:-0.02em;">
+            <span style="color:#4285F4">G</span><span style="color:#EA4335">o</span><span style="color:#FBBC05">o</span><span style="color:#4285F4">g</span><span style="color:#34A853">l</span><span style="color:#EA4335">e</span>
+          </span>
+          Sign up with Google
+        </button>`;
+      const fallback = document.getElementById('google-fallback');
+      if (fallback) {
+        fallback.addEventListener('click', () => {
+          showToast('Google Sign-In needs GOOGLE_CLIENT_ID configured in backend/.env', 'warning');
+        });
+      }
+      return;
+    }
+
+    if (!window.google || !window.google.accounts || !window.google.accounts.id) {
+      await new Promise((resolve) => {
+        const script = document.createElement('script');
+        script.src = 'https://accounts.google.com/gsi/client';
+        script.async = true;
+        script.defer = true;
+        script.onload = resolve;
+        script.onerror = resolve;
+        document.head.appendChild(script);
+      });
+    }
+
+    if (!window.google || !window.google.accounts || !window.google.accounts.id) return;
+
+    window.google.accounts.id.initialize({
+      client_id: clientId,
+      callback: async (response) => {
+        setBusy(true, 'Verifying…');
+        try {
+          const res = await window.API.auth.googleLogin({ idToken: response.credential });
+          if (res && res.data && res.data.token) done('Account ready — welcome!');
+          else throw new Error(res.message || 'Google sign-up failed');
+        } catch (err) {
+          setBusy(false);
+          showError(err.message || 'Google sign-up failed.');
+        }
+      },
+    });
+
+    window.google.accounts.id.renderButton(host, {
+      theme: window.Theme.current() === 'dark' ? 'filled_black' : 'outline',
+      size: 'large',
+      width: Math.min(host.clientWidth || 360, 420),
+      text: 'signup_with',
+      shape: 'rectangular',
+    });
+  }
+
+  function boot() {
+    if (window.Session.isAuthed() && !param('stay')) {
+      window.location.replace(nextUrl());
+      return;
+    }
+    initGoogle();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();

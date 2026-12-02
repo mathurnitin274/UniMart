@@ -878,6 +878,42 @@ async function run() {
       images: [{ url: "https://images.unsplash.com/photo-1545180853-7cd4c948276f?w=600&auto=format&fit=crop&q=60", publicId: "mock_laundry" }],
       sellerId: seller._id,
       status: "available"
+    },
+    {
+      title: "Delhi Metro Student Train Pass",
+      description: "Delhi Metro Smart Card loaded with ₹500 balance. Valid for all lines. Can be recharged online.",
+      category: "Tickets",
+      subcategory: "Train",
+      price: 400,
+      condition: "Like New",
+      specifications: JSON.stringify({ dorm: "Hostel B", swap: true, details: "Includes smart card deposit + balance" }),
+      images: [{ url: "https://images.unsplash.com/photo-1541417904950-b855846fe074?w=600&auto=format&fit=crop&q=60", publicId: "mock_train_ticket" }],
+      sellerId: seller._id,
+      status: "available"
+    },
+    {
+      title: "AC Sleeper Bus Ticket (Mumbai to Pune)",
+      description: "Neeta Travels AC Sleeper Coach Ticket. Journey date is this Friday at 6:00 PM. Urgent sale as my plans changed.",
+      category: "Tickets",
+      subcategory: "Bus",
+      price: 600,
+      condition: "Like New",
+      specifications: JSON.stringify({ dorm: "Hostel A", swap: false, details: "Seat 12 (Lower Berth), SMS confirmation ready to forward" }),
+      images: [{ url: "https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=600&auto=format&fit=crop&q=60", publicId: "mock_bus_ticket" }],
+      sellerId: seller._id,
+      status: "available"
+    },
+    {
+      title: "College Tech Fest Concert Pass",
+      description: "VIP zone entry pass for the upcoming college concert featuring local Indie bands. Includes one food coupon.",
+      category: "Tickets",
+      subcategory: "Event",
+      price: 1200,
+      condition: "Like New",
+      specifications: JSON.stringify({ dorm: "Hostel D", swap: true, details: "Physical pass, wristband included" }),
+      images: [{ url: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop&q=60", publicId: "mock_concert_pass" }],
+      sellerId: seller._id,
+      status: "available"
     }
   ];
 

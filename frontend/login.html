@@ -1,51 +1,104 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Login | UniMart</title>
+  <meta name="description" content="Sign in to UniMart — the verified student marketplace.">
+  <title>Sign in — UniMart</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/index.css">
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
-
   <div id="navbar-placeholder"></div>
 
-  <main class="app-main" style="display: flex; align-items: center; justify-content: center; min-height: calc(100vh - 180px);">
-    <div class="glass-card" style="width: 100%; max-width: 440px; padding: 40px; text-align: center;">
-      <h2 style="font-size: 2rem; font-weight: 700; margin-bottom: 8px;">Welcome Back</h2>
-      <p style="color: var(--text-muted); margin-bottom: 32px; font-size: 0.95rem;">Enter your credentials to access UniMart</p>
+  <main class="auth-shell">
 
-      <form id="login-form">
-        <div class="form-group" style="text-align: left;">
-          <label for="email" class="form-label">Email Address</label>
-          <input type="email" id="email" class="form-control" placeholder="yourname@example.com" required>
+    <aside class="auth-aside">
+      <div class="auth-aside-inner">
+        <span class="eyebrow" style="background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.26);color:#fff;">
+          <span class="dot" style="background:#4ade80;box-shadow:0 0 0 3px rgba(255,255,255,.16);"></span>
+          Student verified
+        </span>
+        <h2>Your campus.<br>Your marketplace.</h2>
+        <p>
+          Join thousands of students trading textbooks, laptops and dorm gear
+          without paying a rupee in fees.
+        </p>
+        <ul class="auth-points">
+          <li>
+            <span class="tick">✓</span>
+            <span><strong>Verified students only</strong>Everyone you deal with is on a real campus.</span>
+          </li>
+          <li>
+            <span class="tick">✓</span>
+            <span><strong>Meet on campus</strong>Inspect the item, pay in person. No couriers.</span>
+          </li>
+          <li>
+            <span class="tick">✓</span>
+            <span><strong>AI price guidance</strong>Know what a fair price looks like before you list.</span>
+          </li>
+        </ul>
+      </div>
+    </aside>
+
+    <section class="auth-main">
+      <div class="auth-card">
+        <div class="auth-head">
+          <h1>Welcome back</h1>
+          <p>Sign in to keep buying and selling on campus.</p>
         </div>
 
-        <div class="form-group" style="text-align: left; margin-bottom: 24px;">
-          <div style="display: flex; justify-content: space-between; align-items: center;">
-            <label for="password" class="form-label">Password</label>
+        <div id="login-alert" class="alert alert-danger hidden" role="alert"></div>
+
+        <form id="login-form" novalidate>
+          <div class="form-group">
+            <label class="form-label" for="email">Email address</label>
+            <input type="email" id="email" name="email" class="input"
+                   placeholder="you@college.edu" autocomplete="email" required>
           </div>
-          <input type="password" id="password" class="form-control" placeholder="••••••••" required>
+
+          <div class="form-group">
+            <label class="form-label" for="password">Password</label>
+            <div class="input-group">
+              <input type="password" id="password" name="password" class="input"
+                     placeholder="Enter your password" autocomplete="current-password" required>
+              <button type="button" class="toggle-vis" id="toggle-password" aria-label="Show password">👁</button>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-block btn-lg" id="login-submit">
+            Sign in
+          </button>
+        </form>
+
+        <div class="divider">or</div>
+
+        <div id="google-container" style="display:flex;justify-content:center;min-height:0;"></div>
+
+        <p class="auth-alt">
+          New to UniMart? <a href="register.html">Create an account</a>
+        </p>
+
+        <div class="demo-box" id="demo-box">
+          <strong>Demo accounts (seeded database)</strong>
+          <div class="demo-row">
+            <span>Student</span>
+            <span><code>priya@college.edu</code> / <code>secret123</code></span>
+          </div>
+          <div class="demo-row">
+            <span>Admin</span>
+            <span><code>admin@unimart.edu</code> / <code>admin123</code></span>
+          </div>
+          <div class="demo-row" style="margin-top:6px;">
+            <button type="button" class="btn btn-secondary btn-sm" id="fill-student" style="flex:1;">Fill student</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="fill-admin" style="flex:1;">Fill admin</button>
+          </div>
         </div>
+      </div>
+    </section>
 
-        <button type="submit" class="btn btn-primary" style="width: 100%; padding: 14px; font-size: 1rem; border-radius: var(--radius-sm); margin-bottom: 16px;">
-          Sign In
-        </button>
-
-        <div style="display: flex; align-items: center; text-align: center; margin-bottom: 16px; color: var(--text-muted); font-size: 0.85rem;">
-          <div style="flex: 1; border-bottom: 1px solid var(--border);"></div>
-          <span style="padding: 0 10px;">or</span>
-          <div style="flex: 1; border-bottom: 1px solid var(--border);"></div>
-        </div>
-
-        <div id="google-login-button-container" style="margin-bottom: 24px; display: flex; justify-content: center; width: 100%;"></div>
-      </form>
-
-      <p style="color: var(--text-muted); font-size: 0.9rem;">
-        Don't have an account? <a href="register.html" style="color: var(--primary); font-weight: 600; text-decoration: none;">Create one here</a>
-      </p>
-    </div>
   </main>
 
   <div id="footer-placeholder"></div>

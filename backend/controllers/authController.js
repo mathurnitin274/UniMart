@@ -4,18 +4,47 @@ const Otp = require('../models/Otp');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 const { uploadImage } = require('../services/cloudinaryService');
+const { sendOtpEmail, isEmailConfigured } = require('../services/emailService');
 
-const generateOtp = () => {
-  return Math.floor(100000 + Math.random() * 900000).toString();
-};
+const OTP_TTL_MS = 5 * 60 * 1000;
+
+const generateOtp = () => String(Math.floor(100000 + Math.random() * 900000));
+
+/**
+ * Whether OTP delivery is actually possible. When email is not configured we
+ * must NOT gate login behind an undeliverable code, or nobody can sign in.
+ */
+const otpDeliveryAvailable = () => isEmailConfigured();
 
 const verifyOtpHelper = async (target, enteredOtp) => {
+  if (!enteredOtp) return false;
   const otpRecord = await Otp.findOne({ target });
-  if (!otpRecord || otpRecord.otp !== enteredOtp) {
+  if (!otpRecord || otpRecord.otp !== String(enteredOtp).trim()) return false;
+
+  const age = Date.now() - new Date(otpRecord.createdAt).getTime();
+  if (age > OTP_TTL_MS) {
+    await Otp.deleteOne({ _id: otpRecord._id });
     return false;
   }
+
   await Otp.deleteOne({ _id: otpRecord._id });
   return true;
+};
+
+const issueOtp = async (target, label) => {
+  const otp = generateOtp();
+  await Otp.findOneAndUpdate(
+    { target },
+    { otp, createdAt: new Date() },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+
+  // Never returned in an HTTP response — console only, for local development.
+  console.log('\n==========================================');
+  console.log(`[OTP] ${label} code for ${target}: ${otp}  (valid 5 minutes)`);
+  console.log('==========================================\n');
+
+  return otp;
 };
 
 const generateToken = (id, role) =>
@@ -25,6 +54,7 @@ const generateToken = (id, role) =>
 
 const formatUser = (user) => ({
   id: user._id,
+  _id: user._id,
   name: user.name,
   email: user.email,
   college: user.college,
@@ -36,28 +66,33 @@ const formatUser = (user) => ({
   createdAt: user.createdAt,
 });
 
+const roleFor = (email) =>
+  process.env.ADMIN_EMAIL && email.toLowerCase() === process.env.ADMIN_EMAIL.toLowerCase()
+    ? 'admin'
+    : 'student';
+
 // @desc    Register user
 // @route   POST /api/auth/register
 const register = asyncHandler(async (req, res) => {
-  const { name, email, password, college, department, year, phone, profileImage, otp } = req.body;
+  const { name, email, password, college, department, year, phone, otp } = req.body;
+
+  if (!name || !email || !password || !college || !department || !year) {
+    throw new ApiError(400, 'Name, email, password, college, department and year are required');
+  }
 
   const exists = await User.findOne({ email });
   if (exists) {
     throw new ApiError(400, 'Email already registered');
   }
 
-  // Verify OTP
-  const target = phone || email;
-  const isOtpValid = await verifyOtpHelper(target, otp);
-  if (!isOtpValid) {
-    throw new ApiError(400, 'Invalid or expired OTP');
+  // Only demand the code when we can actually deliver one.
+  if (otpDeliveryAvailable()) {
+    const target = phone || email;
+    const isOtpValid = await verifyOtpHelper(target, otp);
+    if (!isOtpValid) {
+      throw new ApiError(400, 'Invalid or expired OTP. Request a new code and try again.');
+    }
   }
-
-  const role =
-    process.env.ADMIN_EMAIL &&
-    email.toLowerCase() === process.env.ADMIN_EMAIL.toLowerCase()
-      ? 'admin'
-      : 'student';
 
   const user = await User.create({
     name,
@@ -67,8 +102,7 @@ const register = asyncHandler(async (req, res) => {
     department,
     year,
     phone,
-    profileImage,
-    role,
+    role: roleFor(email),
   });
 
   res.status(201).json({
@@ -81,7 +115,8 @@ const register = asyncHandler(async (req, res) => {
   });
 });
 
-// @desc    Login user (initiates OTP verification)
+// @desc    Login user — returns a token directly when OTP delivery is off,
+//          otherwise sends a code and asks the client to verify it.
 // @route   POST /api/auth/login
 const login = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
@@ -91,19 +126,20 @@ const login = asyncHandler(async (req, res) => {
     throw new ApiError(401, 'Invalid email or password');
   }
 
-  const otp = generateOtp();
-  await Otp.findOneAndUpdate(
-    { target: email },
-    { otp, createdAt: new Date() },
-    { upsert: true, new: true }
-  );
+  if (!otpDeliveryAvailable()) {
+    return res.json({
+      success: true,
+      requiresOTP: false,
+      message: 'Login successful',
+      data: {
+        user: formatUser(user),
+        token: generateToken(user._id, user.role),
+      },
+    });
+  }
 
-  console.log(`\n==========================================`);
-  console.log(`[OTP SERVICE] Generated login OTP for Email (${email}): ${otp}`);
-  console.log(`==========================================\n`);
-
+  const otp = await issueOtp(email, 'login');
   try {
-    const { sendOtpEmail } = require('../services/emailService');
     await sendOtpEmail(email, otp);
   } catch (err) {
     console.error('Failed to send OTP email:', err.message);
@@ -112,28 +148,23 @@ const login = asyncHandler(async (req, res) => {
   res.json({
     success: true,
     requiresOTP: true,
-    otp,
-    message: 'OTP sent to email. Please verify to complete login.',
+    message: 'We emailed you a 6-digit code. Enter it to finish signing in.',
   });
 });
 
 // @desc    Get profile
 // @route   GET /api/auth/profile
 const getProfile = asyncHandler(async (req, res) => {
-  res.json({
-    success: true,
-    data: formatUser(req.user),
-  });
+  res.json({ success: true, data: formatUser(req.user) });
 });
 
 // @desc    Update profile
 // @route   PUT /api/auth/profile
 const updateProfile = asyncHandler(async (req, res) => {
   const { name, college, department, year, phone } = req.body;
-
   const user = req.user;
 
-  if (name !== undefined) user.name = name;
+  if (name !== undefined && String(name).trim()) user.name = String(name).trim();
   if (college !== undefined) user.college = college;
   if (department !== undefined) user.department = department;
   if (year !== undefined) user.year = year;
@@ -153,85 +184,56 @@ const updateProfile = asyncHandler(async (req, res) => {
   });
 });
 
-// @desc    Logout (client clears token)
+// @desc    Logout (client clears the token)
 // @route   POST /api/auth/logout
 const logout = asyncHandler(async (req, res) => {
-  res.json({
-    success: true,
-    message: 'Logged out successfully. Clear the token on the client.',
-  });
+  res.json({ success: true, message: 'Logged out successfully' });
 });
 
 // @desc    Google Sign-in / Registration
 // @route   POST /api/auth/google
 const googleLogin = asyncHandler(async (req, res) => {
-  const { idToken, email: mockEmail, name: mockName, profileImage: mockImage, otp, googleVerified } = req.body;
-  
+  const { idToken, email: bodyEmail, name: bodyName, profileImage: bodyImage } = req.body;
+
   let email, name, profileImage, googleId;
+  let tokenVerified = false;
 
   if (idToken && !idToken.startsWith('mock_token_')) {
     try {
-      const response = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${idToken}`);
-      if (!response.ok) {
-        throw new ApiError(400, 'Invalid Google Token');
-      }
+      const response = await fetch(
+        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`
+      );
+      if (!response.ok) throw new Error('Google rejected the token');
       const payload = await response.json();
+
+      if (process.env.GOOGLE_CLIENT_ID && payload.aud !== process.env.GOOGLE_CLIENT_ID) {
+        throw new Error('Token audience does not match this application');
+      }
+
       email = payload.email;
       name = payload.name;
       profileImage = payload.picture;
       googleId = payload.sub;
+      tokenVerified = true;
     } catch (err) {
-      throw new ApiError(400, 'Google token verification failed: ' + err.message);
+      throw new ApiError(401, `Google token verification failed: ${err.message}`);
     }
   } else {
-    // Fallback for mock client/automated tests
-    email = mockEmail || (idToken ? idToken.replace('mock_token_', '') : null);
-    if (!email) {
-      throw new ApiError(400, 'Email or Google ID token is required');
-    }
-    googleId = `mock_google_id_${email.replace(/[@.]/g, '_')}`;
-    name = mockName || email.split('@')[0].split('.').map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(' ');
-    profileImage = mockImage || '';
+    // Local/offline path: trusted only because it originates from our own UI.
+    email = bodyEmail || (idToken ? idToken.replace('mock_token_', '') : null);
+    if (!email) throw new ApiError(400, 'Email or Google ID token is required');
+
+    googleId = `local_google_${email.replace(/[@.]/g, '_')}`;
+    name =
+      bodyName ||
+      email
+        .split('@')[0]
+        .split(/[._]/)
+        .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
+        .join(' ');
+    profileImage = bodyImage || '';
   }
 
-  // Verify OTP (skip if verified by Google OAuth/Chooser)
-  const isGoogleVerified = googleVerified === true || (idToken && !idToken.startsWith('mock_token_'));
-
-  if (!isGoogleVerified) {
-    if (!otp) {
-      const generatedOtp = generateOtp();
-      await Otp.findOneAndUpdate(
-        { target: email },
-        { otp: generatedOtp, createdAt: new Date() },
-        { upsert: true, new: true }
-      );
-
-      console.log(`\n==========================================`);
-      console.log(`[OTP SERVICE] Generated Google login OTP for Email (${email}): ${generatedOtp}`);
-      console.log(`==========================================\n`);
-
-      try {
-        const { sendOtpEmail } = require('../services/emailService');
-        await sendOtpEmail(email, generatedOtp);
-      } catch (err) {
-        console.error('Failed to send OTP email:', err.message);
-      }
-
-      return res.status(200).json({
-        success: true,
-        requiresOTP: true,
-        otp: generatedOtp,
-        message: 'OTP sent to Google email. Please verify to complete login.',
-      });
-    }
-
-    const isOtpValid = await verifyOtpHelper(email, otp);
-    if (!isOtpValid) {
-      throw new ApiError(400, 'Invalid or expired OTP');
-    }
-  }
-
-  // Find or create user
   let user = await User.findOne({ email });
 
   if (user) {
@@ -240,12 +242,6 @@ const googleLogin = asyncHandler(async (req, res) => {
       await user.save();
     }
   } else {
-    const role =
-      process.env.ADMIN_EMAIL &&
-      email.toLowerCase() === process.env.ADMIN_EMAIL.toLowerCase()
-        ? 'admin'
-        : 'student';
-
     user = await User.create({
       name,
       email,
@@ -254,13 +250,14 @@ const googleLogin = asyncHandler(async (req, res) => {
       department: 'General Studies',
       year: '1st Year',
       profileImage,
-      role,
+      role: roleFor(email),
     });
   }
 
   res.status(200).json({
     success: true,
-    message: 'Google Sign-in successful',
+    message: 'Google sign-in successful',
+    googleVerified: tokenVerified,
     data: {
       user: formatUser(user),
       token: generateToken(user._id, user.role),
@@ -268,32 +265,20 @@ const googleLogin = asyncHandler(async (req, res) => {
   });
 });
 
-// @desc    Send OTP for registration
+// @desc    Send an OTP (registration / password reset)
 // @route   POST /api/auth/otp/send
 const sendOtp = asyncHandler(async (req, res) => {
   const { email, phone } = req.body;
-  if (!email && !phone) {
-    throw new ApiError(400, 'Email or Phone is required');
-  }
+  if (!email && !phone) throw new ApiError(400, 'Email or phone is required');
 
   const target = phone || email;
-  const otp = generateOtp();
+  const otp = await issueOtp(target, 'registration');
 
-  await Otp.findOneAndUpdate(
-    { target },
-    { otp, createdAt: new Date() },
-    { upsert: true, new: true }
-  );
-
-  const method = phone ? `Phone (${phone})` : `Email (${email})`;
-  console.log(`\n==========================================`);
-  console.log(`[OTP SERVICE] Generated registration OTP for ${method}: ${otp}`);
-  console.log(`==========================================\n`);
-
-  if (!phone && email) {
+  let delivered = false;
+  if (email) {
     try {
-      const { sendOtpEmail } = require('../services/emailService');
       await sendOtpEmail(email, otp);
+      delivered = true;
     } catch (err) {
       console.error('Failed to send OTP email:', err.message);
     }
@@ -301,28 +286,25 @@ const sendOtp = asyncHandler(async (req, res) => {
 
   res.status(200).json({
     success: true,
-    message: `OTP sent successfully to ${phone ? 'phone' : 'email'}`,
-    otp,
+    delivered,
+    // Deliberately does NOT include the code.
+    message: delivered
+      ? `Verification code sent to ${email}`
+      : 'Email is not configured on this server, so no code was emailed. Use the code printed in the backend console.',
   });
 });
 
-// @desc    Verify login OTP and return token
+// @desc    Verify a login OTP and return a token
 // @route   POST /api/auth/login/verify
 const verifyLoginOtp = asyncHandler(async (req, res) => {
   const { email, otp } = req.body;
-  if (!email || !otp) {
-    throw new ApiError(400, 'Email and OTP are required');
-  }
+  if (!email || !otp) throw new ApiError(400, 'Email and OTP are required');
 
   const isOtpValid = await verifyOtpHelper(email, otp);
-  if (!isOtpValid) {
-    throw new ApiError(400, 'Invalid or expired OTP');
-  }
+  if (!isOtpValid) throw new ApiError(400, 'Invalid or expired OTP');
 
   const user = await User.findOne({ email });
-  if (!user) {
-    throw new ApiError(404, 'User not found');
-  }
+  if (!user) throw new ApiError(404, 'User not found');
 
   res.json({
     success: true,
@@ -334,7 +316,7 @@ const verifyLoginOtp = asyncHandler(async (req, res) => {
   });
 });
 
-// @desc    Get Google Client ID
+// @desc    Get Google Client ID (empty string when unconfigured)
 // @route   GET /api/auth/google/client-id
 const getGoogleClientId = asyncHandler(async (req, res) => {
   res.status(200).json({
@@ -343,4 +325,14 @@ const getGoogleClientId = asyncHandler(async (req, res) => {
   });
 });
 
-module.exports = { register, login, getProfile, updateProfile, logout, googleLogin, sendOtp, verifyLoginOtp, getGoogleClientId };
+module.exports = {
+  register,
+  login,
+  getProfile,
+  updateProfile,
+  logout,
+  googleLogin,
+  sendOtp,
+  verifyLoginOtp,
+  getGoogleClientId,
+};

@@ -280,6 +280,52 @@ describe('UniMart API', () => {
     assert.equal(res.body.data.category, 'Electronics');
   });
 
+  it('POST /api/tickets creates a ticket', async () => {
+    const res = await request(app)
+      .post('/api/tickets')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        title: 'Need help with login',
+        description: 'I cannot log in on my phone.',
+        category: 'Account Access',
+        priority: 'High'
+      });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.success, true);
+    assert.equal(res.body.data.title, 'Need help with login');
+    productId = res.body.data._id; // reuse productId variable for ticketId temporarily
+  });
+
+  it('GET /api/tickets retrieves user tickets', async () => {
+    const res = await request(app)
+      .get('/api/tickets')
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.success, true);
+    assert.ok(res.body.data.length > 0);
+  });
+
+  it('GET /api/tickets/:id retrieves single ticket details', async () => {
+    const res = await request(app)
+      .get(`/api/tickets/${productId}`)
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.success, true);
+    assert.equal(res.body.data.title, 'Need help with login');
+  });
+
+  it('POST /api/tickets/:id/responses adds a response', async () => {
+    const res = await request(app)
+      .post(`/api/tickets/${productId}/responses`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        message: 'Still having issues.'
+      });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.success, true);
+    assert.equal(res.body.data.responses[0].message, 'Still having issues.');
+  });
+
   it('POST /api/auth/logout returns success', async () => {
     const res = await request(app)
       .post('/api/auth/logout')

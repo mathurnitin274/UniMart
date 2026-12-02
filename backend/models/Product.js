@@ -7,6 +7,7 @@ const CATEGORIES = [
   'Clothing',
   'Sports',
   'Accessories',
+  'Tickets',
   'Other',
 ];
 
