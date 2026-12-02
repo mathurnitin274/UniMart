@@ -166,7 +166,7 @@
     btn.disabled = true;
     btn.textContent = 'Opening chat…';
     try {
-      const res = await window.API.chat.start({ productId: product._id });
+      const res = await window.API.chat.start(product._id, product.sellerId && product.sellerId._id);
       const chat = res && res.data ? res.data : null;
       if (chat && chat._id) {
         window.location.href = `chat.html?c=${encodeURIComponent(chat._id)}`;
