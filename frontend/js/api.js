@@ -7,7 +7,37 @@
   'use strict';
 
   /* ---------------------------------------------------------------- config */
+
+  /*
+   * Hosted API used by any non-local deployment (Vercel, GitHub Pages, a
+   * tunneled dev box). Override without a rebuild with
+   *   <script>window.UNIMART_API_BASE = 'https://example.com/api';</script>
+   * before this file, or a ?api= query parameter on any page.
+   *
+   * The local paths stay first so `localhost:5000` (Express serving the static
+   * frontend) and `localhost:5500` (serve-frontend.js) keep talking to the
+   * machine's own API instead of the hosted one.
+   *
+   * NOTE: this value is baked in at build time, so it must be https and must
+   * still be reachable whenever the deployed site is used.
+   */
+  const HOSTED_API_BASE = 'https://tar-ship-environment-provides.trycloudflare.com/api';
+
   const API_BASE = (function () {
+    const override = (function () {
+      if (typeof window.UNIMART_API_BASE === 'string' && window.UNIMART_API_BASE) {
+        return window.UNIMART_API_BASE;
+      }
+      try {
+        const fromQuery = new URLSearchParams(window.location.search).get('api');
+        if (fromQuery) return fromQuery.replace(/\/$/, '');
+      } catch {
+        /* URLSearchParams unavailable — fall through */
+      }
+      return '';
+    })();
+    if (override) return override.replace(/\/$/, '');
+
     // Served from the Express app → same origin, no host needed.
     if (window.location.protocol === 'file:') return 'http://localhost:5000/api';
     const { hostname, port, origin } = window.location;
@@ -15,7 +45,7 @@
     // Static server on 5500 talks to the API on 5000.
     if (isLocal && port === '5500') return 'http://localhost:5000/api';
     if (isLocal) return origin.replace(/\/$/, '') + '/api';
-    return origin.replace(/\/$/, '') + '/api';
+    return HOSTED_API_BASE;
   })();
 
   const TOKEN_KEY = 'unimart_token';
