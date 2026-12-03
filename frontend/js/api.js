@@ -25,7 +25,7 @@
   const PLACEHOLDER_IMG =
     'data:image/svg+xml;charset=utf-8,' +
     encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"><rect width="400" height="300" fill="#eef0f8"/><g fill="none" stroke="#c3c9dc" stroke-width="2"><rect x="140" y="112" width="120" height="86" rx="8"/><circle cx="170" cy="140" r="11"/><path d="M150 190l34-30 26 24 18-16 22 22"/></g></svg>`
+      `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"><rect width="400" height="300" fill="#f2ebde"/><g fill="none" stroke="#d4c6b1" stroke-width="2"><rect x="140" y="112" width="120" height="86" rx="8"/><circle cx="170" cy="140" r="11"/><path d="M150 190l34-30 26 24 18-16 22 22"/></g></svg>`
     );
 
   /* ----------------------------------------------------------------- utils */
@@ -93,6 +93,42 @@
   function productImage(product) {
     const first = product && product.images && product.images[0];
     return first && first.url ? first.url : PLACEHOLDER_IMG;
+  }
+
+  /*
+   * Remote listing photos are Unsplash/Cloudinary URLs that can 404 or be
+   * slow. Without this, a dead URL renders as raw alt text inside the card.
+   * Swapping to the inline SVG placeholder keeps the layout and the price
+   * readable no matter what the image does.
+   */
+  function installImageFallback() {
+    const mark = (img) => {
+      if (img.dataset.fallbackApplied) return;
+      img.dataset.fallbackApplied = '1';
+      img.removeAttribute('srcset');
+      img.src = PLACEHOLDER_IMG;
+      img.classList.add('img-fallback');
+    };
+
+    document.addEventListener(
+      'error',
+      (e) => {
+        const el = e.target;
+        if (el && el.tagName === 'IMG' && el.src !== PLACEHOLDER_IMG) mark(el);
+      },
+      true
+    );
+
+    // Images that already failed before this listener attached.
+    qsa('img').forEach((img) => {
+      if (img.complete && img.naturalWidth === 0) mark(img);
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', installImageFallback);
+  } else {
+    installImageFallback();
   }
 
   const conditionClass = (c) =>
@@ -343,6 +379,8 @@
       profile: () => request('/auth/profile'),
       updateProfile: (payload) =>
         request('/auth/profile', { method: 'PUT', body: JSON.stringify(payload) }),
+      updateProfileImage: (formData) =>
+        request('/auth/profile', { method: 'PUT', body: formData }),
       logout: () =>
         request('/auth/logout', { method: 'POST' }).catch(() => ({ success: true })),
     },

@@ -25,6 +25,19 @@ Server runs at `http://localhost:5000`.
 | `GEMINI_API_KEY` | For AI | Google Gemini API key |
 | `CLIENT_URL` | No | Frontend origin for CORS |
 | `ADMIN_EMAIL` | No | Email auto-assigned admin role on register |
+| `GOOGLE_CLIENT_ID` | No | Google OAuth Web Client ID — enables real Google Sign-In |
+| `ALLOW_MOCK_GOOGLE` | No | `true` enables the dev-only demo Google button (never in production) |
+| `MOCK_GOOGLE_EMAILS` | No | Comma-separated emails the demo button may sign in as (default `google.demo@college.edu`) |
+| `EMAIL_*` | No | SMTP settings; when set, logins are gated by an emailed OTP |
+
+### Enabling real Google Sign-In
+
+1. In [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials), create an **OAuth 2.0 Client ID** of type **Web application**.
+2. Add **Authorised JavaScript origins**: `http://localhost:5000` (and your production origin).
+3. Put the client ID in `backend/.env` as `GOOGLE_CLIENT_ID=...` and set `ALLOW_MOCK_GOOGLE=false`.
+4. Restart the backend. The Google button on `/login.html` and `/register.html` renders automatically and the server verifies every ID token against `oauth2.googleapis.com` (audience, verified email, signature).
+
+With `GOOGLE_CLIENT_ID` empty the button is disabled and shows a "not configured" note, so the UI never pretends to work. The email + password login is always available.
 
 ## API Endpoints
 

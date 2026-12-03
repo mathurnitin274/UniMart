@@ -1,64 +1,84 @@
-/*
- * UniMart — Wishlist
- */
-document.addEventListener("DOMContentLoaded", () => {
-  if (!API.auth.isAuthenticated()) {
-    showToast("Please login to view your wishlist", "warning");
-    setTimeout(() => { window.location.href = "login.html"; }, 800);
-    return;
-  }
+/* ============================================================================
+   UniMart — wishlist / saved items
+   ========================================================================== */
+(function () {
+  'use strict';
 
-  const grid = document.getElementById("wishlist-grid");
-  const loading = document.getElementById("wishlist-loading");
-  const empty = document.getElementById("wishlist-empty");
+  const { esc, productCard, bindWishButtons, money } = window.UI;
 
-  async function loadWishlist() {
-    grid.innerHTML = "";
-    loading.classList.remove("hidden");
-    empty.classList.add("hidden");
+  const grid = document.getElementById('wish-grid');
+  const loading = document.getElementById('wish-loading');
+  const empty = document.getElementById('wish-empty');
+  const subtitle = document.getElementById('wish-subtitle');
+
+  async function load() {
+    if (!window.Session.isAuthed()) {
+      window.UI.redirectToLogin('wishlist.html');
+      return;
+    }
+
     try {
-      const res = await API.wishlist.get();
-      const items = (res.success ? res.data : []).filter((it) => it.productId?._id);
-      if (!items.length) { empty.classList.remove("hidden"); grid.innerHTML = ""; loading.classList.add("hidden"); return; }
-      grid.innerHTML = items.map((item) => {
-        const prod = item.productId;
-        const spec = (prod.specifications || "").startsWith("{") ? JSON.parse(prod.specifications) : {};
-        const dorm = spec.dorm || "";
-        const mainImg = prod.images && prod.images.length ? prod.images[0].url : "https://images.unsplash.com/photo-1531403009284-440f080d1e12?w=600&auto=format&fit=crop&q=60";
-        return `
-          <div class="product-card" id="wish-card-${prod._id}">
-            <button class="wishlist-btn active" onclick="removeFromWishlist(${prod._id})">♡</button>
-            <img class="product-card-img" src="${mainImg}" alt="">
-            <div class="product-card-body">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <span class="badge badge-${prod.condition.toLowerCase().replace(" ", "-")}">${prod.condition}</span>
-                <span class="badge badge-category" data-category="${prod.category}">${prod.category}</span>
-              </div>
-              <h4 class="product-card-title">${escapeHtml(prod.title)}</h4>
-              <p class="product-card-price">Rs. ${Number(prod.price).toLocaleString("en-IN")}</p>
-              ${dorm ? `<p class="text-small text-muted">📍 ${escapeHtml(dorm)}</p>` : ""}
-            </div>
-          </div>
-        `;
-      }).join("");
-    } catch (e) {
-      loading.classList.add("hidden");
-      empty.classList.remove("hidden");
+      const res = await window.API.wishlist.list();
+      // The endpoint may return populated products or bare ids depending on
+      // build; normalise to a product array either way.
+      const raw = (res && (res.data || res.wishlist || res.products)) || [];
+      const items = raw
+        .map((row) => (row && row.productId && typeof row.productId === 'object' ? row.productId : row))
+        .filter((row) => row && (row._id || row.id));
+
+      loading.classList.add('hidden');
+
+      if (!items.length) {
+        empty.classList.remove('hidden');
+        subtitle.textContent = 'Items you keep an eye on will appear here.';
+        return;
+      }
+
+      subtitle.textContent = `${items.length} saved item${items.length === 1 ? '' : 's'}.`;
+      grid.innerHTML = items.map((p) => productCard(p, { wishlisted: true })).join('');
+
+      const total = items.reduce((sum, p) => sum + (Number(p.price) || 0), 0);
+      if (items.length > 1 && total > 0) {
+        subtitle.textContent =
+          `${items.length} saved items · ₹${money(total)} combined.`;
+      }
+
+      bindWishButtons(grid, (id, nowSaved) => {
+        if (nowSaved) return;
+        const card = grid.querySelector(`[data-wish="${CSS.escape(id)}"]`);
+        const media = card && card.closest('.prod-card');
+        if (media) {
+          media.style.transition = 'opacity .25s, transform .25s';
+          media.style.opacity = '0';
+          media.style.transform = 'scale(.96)';
+          setTimeout(() => {
+            media.remove();
+            if (!grid.querySelector('.prod-card')) {
+              grid.innerHTML = '';
+              empty.classList.remove('hidden');
+              subtitle.textContent = 'Items you keep an eye on will appear here.';
+            } else {
+              const left = grid.querySelectorAll('.prod-card').length;
+              subtitle.textContent = `${left} saved item${left === 1 ? '' : 's'}.`;
+            }
+          }, 250);
+        }
+      });
+    } catch (err) {
+      loading.classList.add('hidden');
+      empty.classList.remove('hidden');
+      empty.querySelector('h3').textContent = 'Could not load your wishlist';
+      empty.querySelector('p').textContent = err.message || 'Please try again in a moment.';
     }
   }
 
-  window.removeFromWishlist = async (productId) => {
-    if (!API.auth.isAuthenticated()) { showToast("Please login", "warning"); window.location.href = "login.html"; return; }
-    try {
-      const res = await API.wishlist.remove(productId);
-      if (res.success) {
-        showToast("Removed from wishlist", "success");
-        const card = document.getElementById(`wish-card-${productId}`);
-        if (card) card.remove();
-      } else { throw new Error(res.message); }
-    } catch (err) { showToast(err.message, "danger"); }
-  };
+  function boot() {
+    load();
+  }
 
-  loadWishlist();
-  function escapeHtml(str) { return String(str).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m])); }
-});
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();

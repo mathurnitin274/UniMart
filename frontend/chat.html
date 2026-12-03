@@ -1,45 +1,66 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Chat | UniMart</title>
+  <meta name="description" content="Chat with buyers and sellers on UniMart.">
+  <title>Messages — UniMart</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..700&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/index.css">
 </head>
 <body>
   <div id="navbar-placeholder"></div>
 
-  <main class="main">
-    <div class="chat-box">
-      <div class="card" style="border:none;display:flex;flex-direction:column;">
-        <div class="flex items-center gap-2" style="padding:12px 12px;border-bottom:1px solid var(--border);">
-          <a href="marketplace.html" class="btn btn-secondary btn-sm" style="margin-left:-8px;">&larr; Back</a>
-          <h2 id="product-title" style="font-size:1rem;"></h2>
-          <span id="product-price" style="font-weight:800;color:var(--primary);"></span>
+  <main class="main" style="padding-top:22px;">
+
+    <div class="chat-shell">
+
+      <!-- Thread list -->
+      <aside class="chat-side">
+        <div class="chat-side-head">
+          <h2>Messages</h2>
+          <span class="badge badge-ghost" id="thread-count"></span>
         </div>
-        <div class="chat-list" id="thread-list-container" style="flex:1;overflow:hidden;">
-          <div id="threads-loading" class="hidden" style="text-align:center;padding:20px;color:var(--text-muted);">
-            <div class="loading-spinner"></div>
-          </div>
-          <div id="threads-empty" class="empty-state hidden" style="padding:20px;">
-            <p class="text-center">No conversations yet.</p>
-          </div>
-        </div>
-        <div class="card" style="border:none;padding:12px;border-top:1px solid var(--border);">
-          <div class="flex gap-2" style="align-items:center;">
-            <input id="chat-input" class="form-control" placeholder="Type a message..." style="flex:1;">
-            <button id="send-msg-btn" class="btn btn-primary btn-sm">Send</button>
+        <div class="chat-threads" id="thread-list">
+          <div class="loading-block" style="padding:26px 0;">
+            <div class="spinner"></div>
           </div>
         </div>
-      </div>
-      <div class="card" style="border:none;display:flex;flex-direction:column;max-height:520px;">
-        <div class="flex items-center gap-2" style="padding:12px 12px;border-bottom:1px solid var(--border);">
-          <img id="chat-partner-avatar" class="chat-avatar" src="" alt="">
-          <h3 id="chat-partner-name" style="font-weight:800;"></h3>
+      </aside>
+
+      <!-- Conversation -->
+      <section class="chat-main" id="chat-main">
+
+        <div class="empty" id="chat-placeholder" style="flex:1;justify-content:center;">
+          <div class="empty-icon">💬</div>
+          <h3>Select a conversation</h3>
+          <p>Pick a thread on the left, or message a seller from any listing.</p>
         </div>
-        <div class="chat-messages" id="messages-feed" style="flex:1;overflow-y:auto;padding:12px;"></div>
-      </div>
+
+        <div id="chat-active" class="hidden" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+          <header class="chat-head">
+            <div class="thread-ava" id="head-ava"></div>
+            <div class="chat-head-info">
+              <div class="chat-head-name" id="head-name">—</div>
+              <div class="chat-head-sub" id="head-sub"></div>
+            </div>
+            <a href="#" id="head-product-link" class="btn btn-ghost btn-sm">View item</a>
+          </header>
+
+          <div class="chat-feed" id="feed"></div>
+
+          <form class="chat-composer" id="composer">
+            <textarea id="input" rows="1" placeholder="Write a message…" maxlength="2000"></textarea>
+            <button type="submit" class="chat-send" id="send-btn" aria-label="Send message">↑</button>
+          </form>
+        </div>
+
+      </section>
+
     </div>
+
   </main>
 
   <div id="footer-placeholder"></div>

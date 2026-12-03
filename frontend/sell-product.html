@@ -1,89 +1,159 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sell Item | UniMart</title>
+  <meta name="description" content="List an item for sale on UniMart.">
+  <title>Sell an item — UniMart</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..700&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/index.css">
 </head>
 <body>
   <div id="navbar-placeholder"></div>
 
   <main class="main">
-    <div class="card" style="padding:24px;">
-      <h1 class="card-title">List a new item</h1>
-      <p class="card-subtitle">Write it up — sample a price with AI, then preview and publish.</p>
 
-      <form id="sell-form">
-        <div class="form-row">
-          <div class="form-group">
-            <label class="form-label" for="title">Title *</label>
-            <input type="text" id="title" class="form-control" placeholder="e.g. Dell Inspiron 15 Laptop" required>
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="price">Price (₹) *</label>
-            <input type="number" id="price" class="form-control" min="0" step="1" placeholder="8000" required>
-          </div>
-        </div>
-
-        <div class="form-row">
-          <div class="form-group">
-            <label class="form-label" for="category">Category *</label>
-            <select id="category" class="form-control" required>
-              <option value="">Choose a category</option>
-              <option value="Electronics">Electronics</option>
-              <option value="Books">Books</option>
-              <option value="Furniture">Furniture</option>
-              <option value="Clothing">Clothing</option>
-              <option value="Sports">Sports</option>
-              <option value="Accessories">Accessories</option>
-              <option value="Tickets">Tickets</option>
-              <option value="Other">Other</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="condition">Condition *</label>
-            <select id="condition" class="form-control">
-              <option value="">Choose a condition</option>
-              <option>New</option>
-              <option>Like New</option>
-              <option>Good</option>
-              <option>Fair</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="form-group" id="subcategory-wrapper" style="display:none;">
-          <label class="form-label" for="subcategory">Subcategory</label>
-          <select id="subcategory" class="form-control"><option value="" disabled selected>Select subcategory</option></select>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="description">Description *</label>
-          <textarea id="description" class="form-control" rows="4" placeholder="What is it, why are you selling, key details..." required></textarea>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="specifications">Specifications</label>
-          <textarea id="specifications" class="form-control" rows="3" placeholder="e.g. 8GB RAM, 512GB SSD, Windows 11, charger included..."></textarea>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="usage">Usage <span class="text-muted">(optional)</span></label>
-          <input type="text" id="usage" class="form-control" placeholder="e.g. 2 years of college use">
-        </div>
-
-        <div class="form-group">
-          <label>Product photos <span class="text-muted">(up to 5)</span></label>
-          <input type="file" id="image-files" accept="image/*" multiple style="padding:4px;">
-          <div id="image-preview-grid" class="flex gap-1 flex-wrap mt-2" style="max-height:140px;overflow:auto;"></div>
-        </div>
-
-        <div id="ai-suggestion-box" class="hidden card" style="padding:16px;"></div>
-
-        <button type="submit" class="btn btn-primary btn-sm" style="width:100%;">List My Item</button>
-      </form>
+    <div class="sec-head" style="margin-bottom:22px;">
+      <div>
+        <div class="sec-eyebrow" id="page-eyebrow">New listing</div>
+        <h1 class="sec-title" id="page-title">Sell an item</h1>
+        <p class="sec-desc" id="page-sub">Add a few photos and details. It takes about two minutes.</p>
+      </div>
     </div>
+
+    <div id="sell-alert" class="alert alert-danger hidden" role="alert"></div>
+
+    <div class="sell-layout">
+
+      <form id="sell-form" novalidate>
+
+        <!-- Photos -->
+        <div class="panel" style="margin-bottom:18px;">
+          <div class="panel-head">
+            <div>
+              <h2 style="font-size:.95rem;">Photos</h2>
+              <p class="text-xs text-muted" style="margin-top:2px;">Up to 5 · JPEG, PNG or WebP · 5 MB each</p>
+            </div>
+          </div>
+          <div class="panel-body">
+            <label class="dropzone" id="dropzone" for="image-input">
+              <div class="dropzone-icon">↑</div>
+              <strong>Click to upload photos</strong>
+              <span class="text-xs text-muted">or drag and drop them here</span>
+              <input type="file" id="image-input" accept="image/jpeg,image/png,image/webp" multiple hidden>
+            </label>
+            <div class="thumb-strip" id="preview-strip"></div>
+          </div>
+        </div>
+
+        <!-- Core details -->
+        <div class="panel" style="margin-bottom:18px;">
+          <div class="panel-head"><h2 style="font-size:.95rem;">What are you selling?</h2></div>
+          <div class="panel-body">
+
+            <div class="form-group">
+              <label class="form-label" for="title">Title <span class="req">*</span></label>
+              <input type="text" id="title" class="input" maxlength="200"
+                     placeholder="e.g. Casio FX-991EX scientific calculator" required>
+              <p class="form-hint">Be specific — brand, model and size help it sell faster.</p>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label" for="category">Category <span class="req">*</span></label>
+                <select id="category" class="input" required></select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="subcategory">Subcategory</label>
+                <input type="text" id="subcategory" class="input" maxlength="60"
+                       placeholder="e.g. Calculators">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label" for="price">Price (₹) <span class="req">*</span></label>
+                <input type="number" id="price" class="input" min="0" step="1"
+                       placeholder="850" required>
+                <p class="form-hint" id="price-hint"></p>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="condition">Condition <span class="req">*</span></label>
+                <select id="condition" class="input" required></select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="description">Description <span class="req">*</span></label>
+              <textarea id="description" class="input" rows="5" maxlength="5000"
+                        placeholder="How long you've had it, any wear, what's included…" required></textarea>
+              <p class="form-hint"><span id="desc-count">0</span> / 5000</p>
+            </div>
+
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="specifications">Extra details</label>
+              <textarea id="specifications" class="input" rows="3" maxlength="2000"
+                        placeholder="Pickup spot, warranty, accessories, course code…"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- AI helper -->
+        <div class="panel" style="margin-bottom:18px;">
+          <div class="panel-body">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <strong style="font-size:.9rem;">Need help writing it?</strong>
+                <p class="text-xs text-muted" style="margin-top:2px;">Generate a description and a price range from your title.</p>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="ai-btn">✨ Suggest</button>
+            </div>
+            <div id="ai-box" class="hidden" style="margin-top:14px;padding:14px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface-inset);"></div>
+          </div>
+        </div>
+
+        <div class="flex gap-2 flex-wrap">
+          <button type="submit" class="btn btn-primary btn-lg" id="submit-btn">Publish listing</button>
+          <a href="marketplace.html" class="btn btn-secondary btn-lg">Cancel</a>
+        </div>
+
+      </form>
+
+      <!-- Live preview -->
+      <aside class="sell-preview">
+        <div class="sec-eyebrow" style="margin-bottom:10px;">Live preview</div>
+        <div class="prod-card" style="cursor:default;" id="preview-card">
+          <div class="prod-media">
+            <img id="preview-img" src="" alt="">
+          </div>
+          <div class="prod-body">
+            <span class="prod-cat" id="preview-cat">Category</span>
+            <h3 class="prod-title" id="preview-title">Your title appears here</h3>
+            <div class="prod-meta">
+              <span class="prod-price"><span class="cur">₹</span><span id="preview-price">0</span></span>
+              <span class="badge badge-good" id="preview-cond">Condition</span>
+            </div>
+            <div class="prod-foot">
+              <span class="prod-seller" id="preview-seller">You</span>
+            </div>
+          </div>
+        </div>
+        <div class="panel" style="margin-top:16px;">
+          <div class="panel-body">
+            <strong style="font-size:.85rem;">Tips that help</strong>
+            <ul class="text-xs text-muted" style="margin-top:9px;padding-left:16px;line-height:1.9;">
+              <li>Use daylight photos on a clean surface</li>
+              <li>Price 40–60% of what you paid</li>
+              <li>Mention the pickup spot on campus</li>
+            </ul>
+          </div>
+        </div>
+      </aside>
+
+    </div>
+
   </main>
 
   <div id="footer-placeholder"></div>

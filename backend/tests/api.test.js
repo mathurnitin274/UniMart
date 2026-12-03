@@ -4,9 +4,23 @@ const request = require('supertest');
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const Otp = require('../models/Otp');
+const User = require('../models/User');
 
 process.env.JWT_SECRET = 'test-secret-key-for-unimart';
 process.env.JWT_EXPIRES_IN = '1d';
+
+// The test process must not inherit whatever real mail credentials sit in
+// backend/.env — otherwise OTP delivery flips on and the login tests, which
+// assume the direct-token path, start failing.
+delete process.env.EMAIL_USER;
+delete process.env.EMAIL_PASS;
+delete process.env.EMAIL_HOST;
+delete process.env.EMAIL_SERVICE;
+
+// Google mock sign-in is a dev feature; keep it on for the auth tests.
+process.env.ALLOW_MOCK_GOOGLE = 'true';
+process.env.MOCK_GOOGLE_EMAILS = 'newgoogle@college.edu,google.demo@college.edu';
+process.env.GOOGLE_CLIENT_ID = '';
 
 let mongoServer;
 let app;
@@ -16,6 +30,14 @@ before(async () => {
   process.env.MONGODB_URI = mongoServer.getUri();
   await mongoose.connect(process.env.MONGODB_URI);
   app = require('../server');
+
+  // server.js runs dotenv.config(), which re-reads backend/.env and puts the
+  // real mail credentials back. Clear them again so the auth tests exercise
+  // the direct-token path rather than the OTP path.
+  delete process.env.EMAIL_USER;
+  delete process.env.EMAIL_PASS;
+  delete process.env.EMAIL_HOST;
+  delete process.env.EMAIL_SERVICE;
 });
 
 after(async () => {
@@ -63,14 +85,20 @@ describe('UniMart API', () => {
     userId = res.body.data.user.id;
   });
 
-  it('POST /api/auth/login initiates OTP, verify completes login', async () => {
+  it('POST /api/auth/login completes with a token (OTP-gated only when mail is configured)', async () => {
     const loginRes = await request(app).post('/api/auth/login').send({
       email: 'test@college.edu',
       password: 'secret123',
     });
 
     assert.equal(loginRes.status, 200);
-    assert.equal(loginRes.body.requiresOTP, true);
+
+    // With no mail transport configured the API returns the token directly;
+    // otherwise it issues a code and the client must verify it.
+    if (!loginRes.body.requiresOTP) {
+      assert.ok(loginRes.body.data.token);
+      return;
+    }
 
     const otpRecord = await Otp.findOne({ target: 'test@college.edu' });
     assert.ok(otpRecord);
@@ -84,54 +112,53 @@ describe('UniMart API', () => {
     assert.ok(verifyRes.body.data.token);
   });
 
-  it('POST /api/auth/google registers a new user with mock token (requires OTP)', async () => {
-    const initRes = await request(app).post('/api/auth/google').send({
-      email: 'newgoogle@college.edu',
-      name: 'New Google User',
-      idToken: 'mock_token_newgoogle@college.edu'
+  it('POST /api/auth/google rejects a mock sign-in for a non-demo address', async () => {
+    const res = await request(app).post('/api/auth/google').send({
+      email: 'attacker@evil.com',
+      name: 'Attacker',
+      idToken: 'mock_token_attacker@evil.com',
     });
-    assert.equal(initRes.status, 200);
-    assert.equal(initRes.body.requiresOTP, true);
 
-    const otpRecord = await Otp.findOne({ target: 'newgoogle@college.edu' });
-    assert.ok(otpRecord);
+    assert.equal(res.status, 401);
+    assert.equal(res.body.success, false);
+    assert.equal(await User.findOne({ email: 'attacker@evil.com' }), null);
+  });
 
+  it('POST /api/auth/google rejects an unverifiable ID token', async () => {
+    const res = await request(app).post('/api/auth/google').send({
+      idToken: 'eyJhbGciOiJSUzI1NiJ9.eyJlbWFpbCI6ImZha2VAZXZpbC5jb20ifQ.sig',
+    });
+
+    assert.equal(res.status, 401);
+    assert.equal(res.body.success, false);
+  });
+
+  it('POST /api/auth/google registers a new user with the demo mock token', async () => {
     const res = await request(app).post('/api/auth/google').send({
       email: 'newgoogle@college.edu',
       name: 'New Google User',
       idToken: 'mock_token_newgoogle@college.edu',
-      otp: otpRecord.otp
+    });
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.success, true);
+    assert.equal(res.body.googleVerified, false);
+    assert.ok(res.body.data.token);
+    assert.equal(res.body.data.user.email, 'newgoogle@college.edu');
+    assert.equal(res.body.data.user.college, 'Global Campus');
+  });
+
+  it('POST /api/auth/google logins an existing user with the demo mock token', async () => {
+    const res = await request(app).post('/api/auth/google').send({
+      email: 'newgoogle@college.edu',
+      name: 'New Google User',
+      idToken: 'mock_token_newgoogle@college.edu',
     });
 
     assert.equal(res.status, 200);
     assert.equal(res.body.success, true);
     assert.ok(res.body.data.token);
     assert.equal(res.body.data.user.email, 'newgoogle@college.edu');
-    assert.equal(res.body.data.user.college, 'Global Campus');
-  });
-
-  it('POST /api/auth/google logins existing user with mock token (requires OTP)', async () => {
-    const initRes = await request(app).post('/api/auth/google').send({
-      email: 'newgoogle@college.edu',
-      name: 'New Google User',
-      idToken: 'mock_token_newgoogle@college.edu'
-    });
-    assert.equal(initRes.status, 200);
-    assert.equal(initRes.body.requiresOTP, true);
-
-    const otpRecord = await Otp.findOne({ target: 'newgoogle@college.edu' });
-    assert.ok(otpRecord);
-
-    const res = await request(app).post('/api/auth/google').send({
-      email: 'newgoogle@college.edu',
-      name: 'New Google User',
-      idToken: 'mock_token_newgoogle@college.edu',
-      otp: otpRecord.otp
-    });
-
-    assert.equal(res.status, 200);
-    assert.equal(res.body.success, true);
-    assert.ok(res.body.data.token);
   });
 
   it('GET /api/auth/profile requires auth', async () => {

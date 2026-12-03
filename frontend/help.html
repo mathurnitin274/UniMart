@@ -1,46 +1,120 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Help & Support | UniMart</title>
+  <meta name="description" content="Answers to common UniMart questions.">
+  <title>Help centre — UniMart</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..700&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/index.css">
 </head>
 <body>
   <div id="navbar-placeholder"></div>
 
   <main class="main">
-    <div class="card" style="padding:24px;">
-      <h1 class="card-title">Help &amp; Support</h1>
-      <p class="card-subtitle">Find answers, report issues, and get in touch with our support team.</p>
 
-      <ul class="help-list">
-        <li><span class="icon">🔍</span> <strong>How do I list an item?</strong> &rarr; Go to <code>sell-product.html</code>, fill in the details, upload up to 5 photos, and publish.</li>
-        <li><span class="icon">💬</span> <strong>How does the chat work?</strong> &rarr; Open a listing, tap "Invite to chat", and message the seller directly.</li>
-        <li><span class="icon">❤️</span> <strong>How do I use my wishlist?</strong> &rarr; Tap the heart icon on a product to save it. View all saved items in your Wishlist page.</li>
-        <li><span class="icon">🛡️</span> <strong>Safety Centre</strong> &rarr; Trades should be done on-campus. Meet in public spaces and never share OTPs or passwords.</li>
-        <li><span class="icon">📝</span> <strong>Report a listing</strong> &rarr; If something looks fraudulent, violates guidelines, or contains prohibited items, use the Report a Listing page.</li>
-        <li><span class="icon">❓</span> <strong>Account access</strong> &rarr; Forgot your password or locked out? Contact support or use the "Forgot password" flow on login.</li>
-        <li><span class="icon">🛠️</span> <strong>Technical support</strong> &rarr; Report any app or payment bug via a ticket and we'll respond within 24h.</li>
-      </ul>
+    <div class="sec-head" style="margin-bottom:24px;">
+      <div>
+        <div class="sec-eyebrow">Help</div>
+        <h1 class="sec-title">Help centre</h1>
+        <p class="sec-desc">Answers to the questions we get most.</p>
+      </div>
+      <a href="tickets.html?new=1" class="sec-link">Contact support →</a>
+    </div>
 
-      <div class="split" style="margin-top:24px;">
-        <div class="text">
-          <h2>Still stuck?</h2>
-          <p>Open a support ticket and our team will get back to you within one business day.</p>
-          <a href="tickets.html" class="btn btn-primary">Open a Ticket</a>
+    <div class="help-layout">
+
+      <div>
+        <div class="panel" style="margin-bottom:18px;">
+          <div class="panel-head"><h2 style="font-size:.95rem;">Buying</h2></div>
+          <div class="panel-body">
+            <details class="faq">
+              <summary>How do I message a seller?</summary>
+              <p>Open any listing and press <strong>Message seller</strong>. You'll land in a chat where you can ask about condition, agree a price and pick a meeting spot.</p>
+            </details>
+            <details class="faq">
+              <summary>How do I save something for later?</summary>
+              <p>Tap the heart on a listing card, or the <strong>Save</strong> button on its page. Everything you save appears in <a href="wishlist.html">your wishlist</a>.</p>
+            </details>
+            <details class="faq">
+              <summary>Is it safe to pay in advance?</summary>
+              <p>We don't handle payments and recommend against paying before you've seen the item. Meet in a public place on campus, inspect it, then pay in person.</p>
+            </details>
+            <details class="faq">
+              <summary>What if the item isn't as described?</summary>
+              <p>Don't hand over money. Walk away and <a href="report-listing.html">report the listing</a> — our team will review it.</p>
+            </details>
+          </div>
         </div>
-        <div class="text">
-          <h2>Quick links</h2>
-          <ul style="list-style:none;padding:0;">
-            <li style="margin-bottom:10px;"><a href="terms.html">Terms &amp; Privacy</a></li>
-            <li style="margin-bottom:10px;"><a href="report-listing.html">Report a Listing</a></li>
-            <li style="margin-bottom:10px;"><a href="help.html#safety">Safety Centre</a></li>
-            <li><a href="tickets.html">Support Desk</a></li>
-          </ul>
+
+        <div class="panel" style="margin-bottom:18px;">
+          <div class="panel-head"><h2 style="font-size:.95rem;">Selling</h2></div>
+          <div class="panel-body">
+            <details class="faq">
+              <summary>How do I create a listing?</summary>
+              <p>Go to <a href="sell-product.html">Sell an item</a>, add up to five photos, fill in the title, category, condition and price, then publish.</p>
+            </details>
+            <details class="faq">
+              <summary>What should I charge?</summary>
+              <p>A reasonable starting point is 40–60% of what you paid, adjusted for wear. The AI helper on the sell page suggests a range based on your title and condition.</p>
+            </details>
+            <details class="faq">
+              <summary>How do I mark something as sold?</summary>
+              <p>Open <a href="profile.html?tab=listings">your listings</a> and press <strong>Mark sold</strong>. It hides from the marketplace but stays in your history.</p>
+            </details>
+            <details class="faq">
+              <summary>Does listing cost anything?</summary>
+              <p>No. Listing and selling on UniMart is free — there are no fees and no commission.</p>
+            </details>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2 style="font-size:.95rem;">Account</h2></div>
+          <div class="panel-body">
+            <details class="faq">
+              <summary>How do I change my details?</summary>
+              <p>Go to <a href="profile.html?tab=settings">profile settings</a>. You can update your name, college, department, year and phone, and change your photo.</p>
+            </details>
+            <details class="faq">
+              <summary>I forgot my password</summary>
+              <p>Open a ticket under <strong>Account Access</strong> and our team will help you regain access.</p>
+            </details>
+            <details class="faq">
+              <summary>How do I delete my account?</summary>
+              <p>Contact support with a ticket. We'll remove your listings and personal data.</p>
+            </details>
+          </div>
         </div>
       </div>
+
+      <aside>
+        <div class="panel">
+          <div class="panel-body" style="text-align:center;padding:26px 20px;">
+            <div style="font-size:1.7rem;margin-bottom:8px;">🎫</div>
+            <strong style="display:block;margin-bottom:6px;">Still stuck?</strong>
+            <p class="text-sm text-muted" style="margin-bottom:14px;">Open a ticket and we usually reply within a day.</p>
+            <a href="tickets.html?new=1" class="btn btn-primary btn-block btn-sm">Open a ticket</a>
+          </div>
+        </div>
+
+        <div class="panel" style="margin-top:16px;">
+          <div class="panel-body">
+            <strong style="font-size:.86rem;">Trading safely</strong>
+            <ul class="text-xs text-muted" style="margin-top:9px;padding-left:16px;line-height:1.95;">
+              <li>Meet in daylight, in public</li>
+              <li>Inspect before you pay</li>
+              <li>Never share OTPs or bank details</li>
+              <li>Keep the conversation in-app</li>
+            </ul>
+          </div>
+        </div>
+      </aside>
+
     </div>
+
   </main>
 
   <div id="footer-placeholder"></div>

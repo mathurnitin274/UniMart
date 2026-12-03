@@ -198,7 +198,12 @@ const googleLogin = asyncHandler(async (req, res) => {
   let email, name, profileImage, googleId;
   let tokenVerified = false;
 
-  if (idToken && !idToken.startsWith('mock_token_')) {
+  // Real Google ID tokens are always verified against Google's endpoint.
+  // Anything else is an offline development shortcut, opt-in only, and must
+  // never be reachable in production.
+  const isMock = !idToken || String(idToken).startsWith('mock_token_');
+
+  if (!isMock) {
     try {
       const response = await fetch(
         `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`
@@ -206,31 +211,52 @@ const googleLogin = asyncHandler(async (req, res) => {
       if (!response.ok) throw new Error('Google rejected the token');
       const payload = await response.json();
 
-      if (process.env.GOOGLE_CLIENT_ID && payload.aud !== process.env.GOOGLE_CLIENT_ID) {
+      if (!process.env.GOOGLE_CLIENT_ID) {
+        throw new Error('Google Sign-In is not configured on this server');
+      }
+      if (payload.aud !== process.env.GOOGLE_CLIENT_ID) {
         throw new Error('Token audience does not match this application');
       }
+      if (payload.email_verified === 'false') {
+        throw new Error('Google account email is not verified');
+      }
+      if (!payload.email) throw new Error('Google did not return an email address');
 
       email = payload.email;
-      name = payload.name;
-      profileImage = payload.picture;
+      name = payload.name || payload.email.split('@')[0];
+      profileImage = payload.picture || '';
       googleId = payload.sub;
       tokenVerified = true;
     } catch (err) {
       throw new ApiError(401, `Google token verification failed: ${err.message}`);
     }
   } else {
-    // Local/offline path: trusted only because it originates from our own UI.
-    email = bodyEmail || (idToken ? idToken.replace('mock_token_', '') : null);
+    if (process.env.ALLOW_MOCK_GOOGLE !== 'true') {
+      throw new ApiError(
+        401,
+        'Google Sign-In is not configured. Sign in with your email and password instead.'
+      );
+    }
+
+    // Dev-only shortcut. It must never mint a session for an arbitrary address,
+    // otherwise it becomes an impersonation hole (e.g. signing in as the admin).
+    email = String(bodyEmail || (idToken ? String(idToken).replace('mock_token_', '') : '')).toLowerCase();
     if (!email) throw new ApiError(400, 'Email or Google ID token is required');
 
+    const demoAllowed = (process.env.MOCK_GOOGLE_EMAILS || 'google.demo@college.edu')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+
+    if (!demoAllowed.includes(email)) {
+      throw new ApiError(
+        401,
+        'Demo Google sign-in only works for the configured demo account. Use email and password.'
+      );
+    }
+
     googleId = `local_google_${email.replace(/[@.]/g, '_')}`;
-    name =
-      bodyName ||
-      email
-        .split('@')[0]
-        .split(/[._]/)
-        .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
-        .join(' ');
+    name = bodyName || 'Google Demo';
     profileImage = bodyImage || '';
   }
 
@@ -322,6 +348,7 @@ const getGoogleClientId = asyncHandler(async (req, res) => {
   res.status(200).json({
     success: true,
     clientId: process.env.GOOGLE_CLIENT_ID || '',
+    mockAllowed: process.env.ALLOW_MOCK_GOOGLE === 'true',
   });
 });
 

@@ -1,87 +1,156 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Admin Dashboard | UniMart</title>
+  <meta name="robots" content="noindex">
+  <title>Admin — UniMart</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..700&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/index.css">
 </head>
 <body>
   <div id="navbar-placeholder"></div>
 
   <main class="main">
-    <div class="card" style="padding:24px;">
-      <h1 class="card-title">Admin Dashboard</h1>
-      <p class="card-subtitle">Moderate listings, manage users, and monitor the marketplace.</p>
 
-      <div class="grid grid-3" style="margin-bottom:20px;">
-        <div class="stat-card">
-          <div class="num" id="stat-total-users">0</div>
-          <div class="cap">Students</div>
-        </div>
-        <div class="stat-card">
-          <div class="num" id="stat-total-products">0</div>
-          <div class="cap">Product Listings</div>
-        </div>
-        <div class="stat-card">
-          <div class="num" id="stat-active-products">0</div>
-          <div class="cap">Active (Available)</div>
-        </div>
+    <div class="sec-head" style="margin-bottom:22px;">
+      <div>
+        <div class="sec-eyebrow">Administration</div>
+        <h1 class="sec-title">Dashboard</h1>
+        <p class="sec-desc">Marketplace health, listings and members at a glance.</p>
       </div>
+      <a href="marketplace.html" class="sec-link">View marketplace →</a>
+    </div>
 
-      <div class="tabs">
-        <button class="tab-btn active" data-target="products">Listings</button>
-        <button class="tab-btn" data-target="users">Students</button>
+    <!-- Stats -->
+    <div class="stat-grid" id="stat-grid">
+      <div class="stat">
+        <div class="stat-label">Members</div>
+        <div class="stat-value" id="s-users">—</div>
+        <div class="stat-sub">Registered students</div>
       </div>
-
-      <div class="tab-pane active" id="products">
-        <div id="admin-products-loading" class="hidden" style="text-align:center;padding:20px;color:var(--text-muted);">
-          <div class="loading-spinner"></div>
-        </div>
-        <div id="admin-products-empty" class="empty-state hidden">
-          <p class="text-center">No product listings found.</p>
-        </div>
-        <div class="table-wrap" style="margin-top:16px;">
-          <table class="table">
-            <thead>
-              <tr>
-                <th>Image</th>
-                <th>Title</th>
-                <th>Price</th>
-                <th>Condition</th>
-                <th>Status</th>
-                <th>Manage</th>
-              </tr>
-            </thead>
-            <tbody id="admin-products-table-body"></tbody>
-          </table>
-        </div>
+      <div class="stat">
+        <div class="stat-label">Listings</div>
+        <div class="stat-value" id="s-products">—</div>
+        <div class="stat-sub" id="s-products-sub">—</div>
       </div>
-
-      <div class="tab-pane" id="users">
-        <div id="admin-users-loading" class="hidden" style="text-align:center;padding:20px;color:var(--text-muted);">
-          <div class="loading-spinner"></div>
-        </div>
-        <div id="admin-users-empty" class="empty-state hidden">
-          <p class="text-center">No students found.</p>
-        </div>
-        <div class="table-wrap" style="margin-top:16px;">
-          <table class="table">
-            <thead>
-              <tr>
-                <th>Photo</th>
-                <th>Name</th>
-                <th>Email</th>
-                <th>College</th>
-                <th>Department</th>
-                <th>Role</th>
-              </tr>
-            </thead>
-            <tbody id="admin-users-table-body"></tbody>
-          </table>
-        </div>
+      <div class="stat">
+        <div class="stat-label">Inventory value</div>
+        <div class="stat-value" id="s-value">—</div>
+        <div class="stat-sub">Live listings only</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Open tickets</div>
+        <div class="stat-value" id="s-tickets">—</div>
+        <div class="stat-sub">Awaiting support</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Conversations</div>
+        <div class="stat-value" id="s-chats">—</div>
+        <div class="stat-sub">Buyer ↔ seller threads</div>
       </div>
     </div>
+
+    <!-- Category breakdown -->
+    <div class="panel" style="margin-bottom:22px;">
+      <div class="panel-head"><h2 style="font-size:.95rem;">Listings by category</h2></div>
+      <div class="panel-body" id="category-breakdown">
+        <div class="loading-block"><div class="spinner"></div></div>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs" role="tablist">
+      <button class="tab active" data-tab="products" role="tab">Listings</button>
+      <button class="tab" data-tab="users" role="tab">Members</button>
+      <button class="tab" data-tab="tickets" role="tab">Tickets</button>
+    </div>
+
+    <!-- Listings -->
+    <div class="tab-pane active" id="pane-products">
+      <div class="flex items-center justify-between flex-wrap gap-2" style="margin-bottom:14px;">
+        <input type="search" class="input" id="product-search"
+               placeholder="Search listings by title…" style="max-width:320px;">
+        <select class="input" id="product-status-filter" style="width:auto;">
+          <option value="">All statuses</option>
+          <option value="available">Available</option>
+          <option value="sold">Sold</option>
+          <option value="removed">Removed</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Listing</th>
+              <th>Seller</th>
+              <th>Category</th>
+              <th style="text-align:right;">Price</th>
+              <th>Status</th>
+              <th style="text-align:right;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="products-body">
+            <tr><td colspan="6"><div class="loading-block"><div class="spinner"></div></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="flex items-center justify-center gap-2" style="margin-top:18px;" id="products-pager">
+        <button class="btn btn-secondary btn-sm" id="p-prev">← Previous</button>
+        <span class="text-sm text-muted" id="p-label"></span>
+        <button class="btn btn-secondary btn-sm" id="p-next">Next →</button>
+      </div>
+    </div>
+
+    <!-- Users -->
+    <div class="tab-pane" id="pane-users">
+      <div class="flex items-center justify-between flex-wrap gap-2" style="margin-bottom:14px;">
+        <input type="search" class="input" id="user-search"
+               placeholder="Search by name, email or college…" style="max-width:340px;">
+        <span class="text-sm text-muted" id="user-count"></span>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Email</th>
+              <th>College</th>
+              <th>Year</th>
+              <th>Role</th>
+              <th>Joined</th>
+            </tr>
+          </thead>
+          <tbody id="users-body">
+            <tr><td colspan="6"><div class="loading-block"><div class="spinner"></div></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tickets -->
+    <div class="tab-pane" id="pane-tickets">
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Subject</th>
+              <th>Member</th>
+              <th>Category</th>
+              <th>Priority</th>
+              <th>Status</th>
+              <th style="text-align:right;">Update</th>
+            </tr>
+          </thead>
+          <tbody id="tickets-body">
+            <tr><td colspan="6"><div class="loading-block"><div class="spinner"></div></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
   </main>
 
   <div id="footer-placeholder"></div>

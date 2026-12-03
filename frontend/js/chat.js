@@ -1,157 +1,288 @@
-/*
- * UniMart — Chat
- */
-document.addEventListener("DOMContentLoaded", () => {
-  if (!API.auth.isAuthenticated()) {
-    showToast("Please login to view messages", "warning");
-    setTimeout(() => { window.location.href = "login.html"; }, 800);
-    return;
-  }
+/* ============================================================================
+   UniMart — messaging
+   Thread list on the left, conversation on the right. Supports deep links:
+     chat.html?c=<chatId>          open a thread
+     chat.html?productId=<id>      start (or resume) a chat about a listing
+   ========================================================================== */
+(function () {
+  'use strict';
 
-  let chatList = [];
-  let activeChat = null;
+  const { esc, initials, money, clockTime, param } = window.UI;
+
+  const threadList = document.getElementById('thread-list');
+  const threadCount = document.getElementById('thread-count');
+  const placeholder = document.getElementById('chat-placeholder');
+  const activePane = document.getElementById('chat-active');
+  const feed = document.getElementById('feed');
+  const composerForm = document.getElementById('composer');
+  const input = document.getElementById('input');
+  const sendBtn = document.getElementById('send-btn');
+
+  let chats = [];
+  let current = null;        // active chat object
   let pollTimer = null;
-  const currentUser = API.auth.getCurrentUser();
+  let lastMessageId = null;
 
-  const threadList = document.getElementById("thread-list-container");
-  const loadingThreads = document.getElementById("threads-loading");
-  const emptyThreads = document.getElementById("threads-empty");
-  const messagesFeed = document.getElementById("messages-feed");
-  const chatInput = document.getElementById("chat-input");
-  const sendBtn = document.getElementById("send-msg-btn");
-  const partnerNameEl = document.getElementById("chat-partner-name");
-  const partnerAvatar = document.getElementById("chat-partner-avatar");
-  const productTitleEl = document.getElementById("product-title");
-  const productPriceEl = document.getElementById("product-price");
-  const productImg = document.getElementById("product-img");
+  const me = () => window.Session.user();
 
-  const urlParams = new URLSearchParams(window.location.search);
-  const preselectChatId = urlParams.get("chatId");
-
-  async function loadChats() {
-    loadingThreads.classList.remove("hidden");
-    try {
-      const res = await API.chat.getAll();
-      if (res.success && res.data) {
-        chatList = res.data;
-        renderThreads();
-        if (preselectChatId) {
-          const found = chatList.find((c) => c._id === preselectChatId);
-          if (found) selectChat(found);
-        }
-      }
-    } catch (e) {
-      console.error(e);
-      emptyThreads.classList.remove("hidden");
-    } finally {
-      loadingThreads.classList.add("hidden");
-    }
+  /* ---------------------------------------------------------------- utils */
+  function partnerOf(chat) {
+    const myId = String((me() || {})._id || '');
+    const buyerId = String(chat.buyerId && (chat.buyerId._id || chat.buyerId));
+    return buyerId === myId ? chat.sellerId : chat.buyerId;
   }
 
+  function partnerName(chat) {
+    const p = chat.partner || partnerOf(chat);
+    return (p && p.name) || 'UniMart user';
+  }
+
+  function partnerAvatar(chat) {
+    const p = chat.partner || partnerOf(chat);
+    return (p && p.initials) || initials(p && p.name);
+  }
+
+  /* ------------------------------------------------------------ thread list */
   function renderThreads() {
-    threadList.innerHTML = "";
-    if (chatList.length === 0) {
-      emptyThreads.classList.remove("hidden");
+    if (!chats.length) {
+      threadList.innerHTML = `
+        <div class="empty" style="padding:34px 18px;">
+          <div class="empty-icon">💬</div>
+          <h3 style="font-size:.95rem;">No conversations yet</h3>
+          <p style="font-size:.83rem;">Message a seller from any listing to start one.</p>
+        </div>`;
+      threadCount.textContent = '';
       return;
     }
-    emptyThreads.classList.add("hidden");
-    chatList.forEach((chat) => {
-      const product = chat.productId || {};
-      const buyer = chat.buyerId || {};
-      const seller = chat.sellerId || {};
-      const partner = buyer._id === currentUser._id ? seller : buyer;
-      const preview = chat.lastMessage
-        ? chat.lastMessage.message.trim().substring(0, 40)
-        : "No messages yet";
-      const lastTime = chat.lastMessageAt ? new Date(chat.lastMessageAt).toLocaleTimeString([], { hour: "2-dig", minute: "2-dig" }) : "";
-      const isActive = activeChat?._id === chat._id;
-      const img = partner.profileImage || "https://images.unsplash.com/photo-1531403009284-440f080d1e12?w=100&auto=format&fit=crop&q=60";
-      const item = document.createElement("div");
-      item.className = `chat-item${isActive ? " active" : ""}`;
-      item.innerHTML = `
-        <img class="chat-avatar" src="${img}" alt="">
-        <div>
-          <div class="chat-partner">${partner.name || "Unknown"}</div>
-          <div class="chat-preview">${preview}</div>
-          <div style="font-size:0.72rem;color:var(--text-muted);">${lastTime || ""}</div>
-        </div>
-      `;
-      item.addEventListener("click", () => selectChat(chat));
-      threadList.appendChild(item);
+
+    threadList.innerHTML = chats.map((c) => {
+      const preview = c.lastMessage ? c.lastMessage.message : 'No messages yet';
+      const when = c.lastMessageAt ? clockTime(c.lastMessageAt) : '';
+      const unread = Number(c.unread) > 0 ? `<span class="thread-unread">${c.unread}</span>` : '';
+      const isActive = current && String(current._id) === String(c._id);
+      return `
+        <button class="thread${isActive ? ' active' : ''}" type="button" data-id="${esc(c._id)}">
+          <div class="thread-ava">${esc(partnerAvatar(c))}</div>
+          <div class="thread-body">
+            <div class="thread-top">
+              <span class="thread-name">${esc(partnerName(c))}</span>
+              <span class="thread-time">${esc(when)}</span>
+            </div>
+            <div class="thread-preview">${esc(preview)}</div>
+          </div>
+          ${unread}
+        </button>`;
+    }).join('');
+
+    threadCount.textContent = String(chats.length);
+
+    threadList.querySelectorAll('.thread').forEach((btn) => {
+      btn.addEventListener('click', () => openChat(btn.getAttribute('data-id')));
     });
   }
 
-  async function selectChat(chat) {
-    activeChat = chat;
-    partnerNameEl.textContent = chat.buyerId?._id === currentUser._id ? chat.sellerId?.name : chat.buyerId?.name || "";
-    partnerAvatar.src = (chat.buyerId?._id === currentUser._id ? chat.sellerId : chat.buyerId)?.profileImage || "https://images.unsplash.com/photo-1531403009284-440f080d1e12?w=100&auto=format&fit=crop&q=60";
-    if (productTitleEl) productTitleEl.textContent = chat.productId?.title || "";
-    if (productPriceEl) productPriceEl.textContent = `Rs. ${chat.productId?.price ? Number(chat.productId.price).toLocaleString("en-IN") : ""}`;
-    if (productImg) productImg.src = (chat.productId?.images && chat.productId.images.length) ? chat.productId.images[0].url : "https://images.unsplash.com/photo-1531403009284-440f080d1e12?w=800&auto=format&fit=crop&q=60";
-    await loadMessages();
-  }
+  /* ----------------------------------------------------------- conversation */
+  function renderHead(chat) {
+    document.getElementById('head-ava').textContent = partnerAvatar(chat);
+    document.getElementById('head-name').textContent = partnerName(chat);
 
-  async function loadMessages() {
-    messagesFeed.innerHTML = `<div class="loading-overlay"><div class="loading-spinner"></div></div>`;
-    try {
-      const res = await API.chat.getMessages(activeChat._id);
-      messagesFeed.innerHTML = "";
-      (res.data || []).forEach((m) => {
-        const day = m.createdAt ? new Date(m.createdAt).toLocaleDateString("en-IN") : "";
-        const time = m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], { hour: "2-dig", minute: "2-dig" }) : "";
-        const isSent = m.senderId?._id === currentUser._id;
-        const div = document.createElement("div");
-        div.className = `message ${isSent ? "sent" : "received"}`;
-        div.innerHTML = `<div>${escapeHtml(m.message)}</div><div class="message-time">${time} ${day ? `<br><span class="text-small">${day}</span>` : ""}</div>`;
-        messagesFeed.appendChild(div);
-      });
-      messagesFeed.scrollTop = messagesFeed.scrollHeight;
-    } catch (e) {
-      messagesFeed.innerHTML = `<div class="empty-state"><p>Failed to load messages</p></div>`;
-    } finally {
-      messagesFeed.querySelector(".loading-overlay")?.remove();
+    const p = chat.productId && typeof chat.productId === 'object' ? chat.productId : null;
+    const parts = [];
+    if (p && p.title) parts.push(p.title);
+    if (p && p.price != null) parts.push(`₹${money(p.price)}`);
+    document.getElementById('head-sub').textContent = parts.join(' · ') || 'Conversation';
+
+    const link = document.getElementById('head-product-link');
+    if (p && p._id) {
+      link.href = `product-details.html?id=${encodeURIComponent(p._id)}`;
+      link.style.display = '';
+    } else {
+      link.style.display = 'none';
     }
   }
 
-  async function sendMessage() {
-    const text = chatInput.value.trim();
-    if (!text || !activeChat) return;
+  function bubbleHTML(msg) {
+    const myId = String((me() || {})._id || '');
+    const senderId = String(msg.senderId && (msg.senderId._id || msg.senderId));
+    const mine = senderId === myId;
+    return `
+      <div class="msg-row ${mine ? 'sent' : 'received'}" data-mid="${esc(msg._id)}">
+        <div class="bubble">
+          ${esc(msg.message)}
+          <div class="bubble-time">${esc(clockTime(msg.createdAt))}</div>
+        </div>
+      </div>`;
+  }
+
+  function scrollToBottom() {
+    feed.scrollTop = feed.scrollHeight;
+  }
+
+  async function loadMessages(chatId, { silent } = {}) {
     try {
-      await API.chat.sendMessage(activeChat._id, text);
-      chatInput.value = "";
-      await loadMessages();
+      const res = await window.API.chat.messages(chatId, { limit: 100 });
+      const msgs = (res && res.data) || [];
+
+      const newest = msgs.length ? msgs[msgs.length - 1]._id : null;
+      if (silent && newest === lastMessageId) return;   // nothing new
+
+      lastMessageId = newest;
+
+      if (!msgs.length) {
+        feed.innerHTML = `
+          <div class="empty" style="margin:auto;background:transparent;border:none;">
+            <div class="empty-icon">👋</div>
+            <h3 style="font-size:.95rem;">Say hello</h3>
+            <p style="font-size:.83rem;">Ask if the item is still available and agree on a meeting spot.</p>
+          </div>`;
+      } else {
+        feed.innerHTML = msgs.map(bubbleHTML).join('');
+        scrollToBottom();
+      }
     } catch (err) {
-      showToast(err.message, "danger");
+      if (!silent) showToast(err.message || 'Could not load messages', 'danger');
     }
   }
 
-  if (chatInput && sendBtn) {
-    sendBtn.addEventListener("click", sendMessage);
-    chatInput.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
+  async function openChat(chatId) {
+    const chat = chats.find((c) => String(c._id) === String(chatId));
+    if (!chat) return;
+
+    current = chat;
+    lastMessageId = null;
+
+    placeholder.classList.add('hidden');
+    activePane.classList.remove('hidden');
+    renderHead(chat);
+    renderThreads();          // refresh the active highlight
+
+    feed.innerHTML = '<div class="loading-block" style="margin:auto;background:transparent;border:none;"><div class="spinner"></div></div>';
+    await loadMessages(chatId);
+
+    // Opening a thread clears its unread badge server-side.
+    chat.unread = 0;
+    renderThreads();
+
+    startPolling(chatId);
+    input.focus();
+
+    const url = new URL(window.location.href);
+    url.searchParams.set('c', chatId);
+    window.history.replaceState({}, '', url);
   }
 
-  if (preselectChatId) { /* selected via link */ }
+  function startPolling(chatId) {
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(() => {
+      if (document.hidden) return;
+      loadMessages(chatId, { silent: true });
+    }, 4000);
+  }
 
-  // Poll for new messages
-  pollTimer = setInterval(async () => {
-    if (activeChat) {
+  /* --------------------------------------------------------------- sending */
+  async function send() {
+    const text = input.value.trim();
+    if (!text || !current) return;
+
+    input.value = '';
+    input.style.height = 'auto';
+    sendBtn.disabled = true;
+
+    // Optimistic bubble so the UI feels instant.
+    const temp = document.createElement('div');
+    temp.className = 'msg-row sent';
+    temp.innerHTML = `<div class="bubble">${esc(text)}<div class="bubble-time">sending…</div></div>`;
+    const emptyState = feed.querySelector('.empty');
+    if (emptyState) feed.innerHTML = '';
+    feed.appendChild(temp);
+    scrollToBottom();
+
+    try {
+      await window.API.chat.send(current._id, text);
+      lastMessageId = null;                 // force a refresh
+      await loadMessages(current._id);
+
+      // Update the preview in the thread list.
+      current.lastMessage = { message: text, createdAt: new Date().toISOString() };
+      current.lastMessageAt = new Date().toISOString();
+      chats.sort((a, b) => new Date(b.lastMessageAt || 0) - new Date(a.lastMessageAt || 0));
+      renderThreads();
+    } catch (err) {
+      temp.remove();
+      showToast(err.message || 'Message failed to send', 'danger');
+      input.value = text;
+    } finally {
+      sendBtn.disabled = false;
+      input.focus();
+    }
+  }
+
+  /* ------------------------------------------------------------------ boot */
+  async function boot() {
+    if (!window.Session.isAuthed()) {
+      window.UI.redirectToLogin();
+      return;
+    }
+
+    // Deep link: start or resume a chat about a product.
+    const productId = param('productId');
+    if (productId) {
       try {
-        const res = await API.chat.getMessages(activeChat._id);
-        if (res.success && res.data && res.data.length > 0) {
-          const last = res.data[res.data.length - 1];
-          const lastSeen = localStorage.getItem(`unimart_chat_seen_${activeChat._id}`) || "0";
-          if (new Date(last.createdAt).getTime() > new Date(lastSeen).getTime()) {
-            localStorage.setItem(`unimart_chat_seen_${activeChat._id}`, last.createdAt);
-            await loadMessages();
-          }
+        const res = await window.API.chat.start(productId);
+        const chat = res && res.data;
+        if (chat && chat._id) {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('productId');
+          url.searchParams.set('c', chat._id);
+          window.history.replaceState({}, '', url);
         }
-      } catch (e) { /* ignore */ }
+      } catch (err) {
+        showToast(err.message || 'Could not start that conversation', 'danger');
+      }
     }
-  }, 4000);
 
-  window.addEventListener("beforeunload", () => { clearInterval(pollTimer); });
+    try {
+      const res = await window.API.chat.list();
+      chats = (res && res.data) || [];
+    } catch (err) {
+      showToast(err.message || 'Could not load conversations', 'danger');
+      chats = [];
+    }
 
-  loadChats();
+    renderThreads();
 
-  function escapeHtml(str) { return String(str).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m])); }
-});
+    const wanted = param('c');
+    if (wanted && chats.some((c) => String(c._id) === String(wanted))) {
+      openChat(wanted);
+    } else if (chats.length && window.innerWidth > 820) {
+      openChat(chats[0]._id);
+    }
+  }
+
+  /* ---------------------------------------------------------------- events */
+  if (composerForm) {
+    composerForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      send();
+    });
+  }
+
+  if (input) {
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        send();
+      }
+    });
+    input.addEventListener('input', () => {
+      input.style.height = 'auto';
+      input.style.height = Math.min(input.scrollHeight, 118) + 'px';
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();

@@ -1,94 +1,165 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Profile | UniMart</title>
+  <meta name="description" content="Manage your UniMart profile, listings and saved items.">
+  <title>Your profile — UniMart</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..700&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/index.css">
 </head>
 <body>
   <div id="navbar-placeholder"></div>
 
   <main class="main">
-    <div class="profile-grid">
-      <div class="card" style="padding:20px;border:none;">
-        <div class="avatar-wrap">
-          <img id="profile-pic" src="" alt="Profile">
+
+    <div class="profile-shell">
+
+      <!-- Left: identity card -->
+      <aside class="profile-side">
+        <div class="panel">
+          <div class="profile-hero">
+            <div class="profile-ava-wrap">
+              <img class="profile-ava" id="ava" src="" alt="Your profile photo">
+              <label class="profile-ava-edit" for="ava-input" title="Change photo">✎</label>
+              <input type="file" id="ava-input" accept="image/jpeg,image/png,image/webp" hidden>
+            </div>
+            <h1 class="profile-name" id="name">—</h1>
+            <div class="profile-email" id="email">—</div>
+            <span class="badge badge-brand" id="role-badge">Student</span>
+
+            <div class="profile-facts">
+              <div class="profile-fact"><span class="icon">🎓</span><span id="fact-college">—</span></div>
+              <div class="profile-fact"><span class="icon">📚</span><span id="fact-dept">—</span></div>
+              <div class="profile-fact"><span class="icon">📅</span><span id="fact-year">—</span></div>
+              <div class="profile-fact"><span class="icon">📞</span><span id="fact-phone">—</span></div>
+            </div>
+          </div>
         </div>
-        <h2 id="profile-name" class="card-title" style="text-align:center;"></h2>
-        <p class="text-muted" style="text-align:center;" id="profile-email"></p>
-        <div class="flex flex-wrap gap-1 mt-2">
-          <span class="badge badge-ghost">📍 <span id="profile-college"></span></span>
-          <span class="badge badge-ghost">🏛️ <span id="profile-dept"></span></span>
-          <span class="badge badge-ghost">🎓 <span id="profile-year"></span></span>
-          <span class="badge badge-ghost">📞 <span id="profile-phone"></span></span>
+
+        <div class="panel" style="margin-top:16px;">
+          <div class="panel-body" style="display:flex;flex-direction:column;gap:8px;">
+            <a href="sell-product.html" class="btn btn-primary btn-block btn-sm">+ New listing</a>
+            <a href="wishlist.html" class="btn btn-secondary btn-block btn-sm">Saved items</a>
+            <a href="chat.html" class="btn btn-secondary btn-block btn-sm">Messages</a>
+            <a href="tickets.html" class="btn btn-secondary btn-block btn-sm">Support tickets</a>
+            <a href="admin-dashboard.html" class="btn btn-secondary btn-block btn-sm hidden" id="admin-link">Admin dashboard</a>
+          </div>
         </div>
-        <hr style="border:none;border-top:1px solid var(--border);">
-        <div class="tabs" style="margin-top:8px;">
-          <button class="tab-btn active" data-target="settings">Settings</button>
-          <button class="tab-btn" data-target="listings">My Listings</button>
-          <button class="tab-btn" data-target="wishlist">My Wishlist</button>
+      </aside>
+
+      <!-- Right: tabs -->
+      <div>
+        <div class="tabs" role="tablist">
+          <button class="tab active" role="tab" data-tab="listings">My listings</button>
+          <button class="tab" role="tab" data-tab="saved">Saved</button>
+          <button class="tab" role="tab" data-tab="settings">Settings</button>
+        </div>
+
+        <!-- Listings -->
+        <div class="tab-pane active" id="pane-listings">
+          <div class="flex items-center justify-between flex-wrap gap-2" style="margin-bottom:14px;">
+            <p class="text-sm text-muted" id="listings-summary">Loading your listings…</p>
+            <div class="flex gap-1" id="listing-filters">
+              <button class="chip active" data-status="">All</button>
+              <button class="chip" data-status="available">Live</button>
+              <button class="chip" data-status="sold">Sold</button>
+            </div>
+          </div>
+
+          <div id="listings-loading" class="loading-block">
+            <div class="spinner"></div>
+            <span>Loading…</span>
+          </div>
+
+          <div id="listings-empty" class="empty hidden">
+            <div class="empty-icon">📦</div>
+            <h3>No listings yet</h3>
+            <p>Turn something you no longer need into cash.</p>
+            <a href="sell-product.html" class="btn btn-primary btn-sm">Create your first listing</a>
+          </div>
+
+          <div class="prod-grid" id="listings-grid"></div>
+        </div>
+
+        <!-- Saved -->
+        <div class="tab-pane" id="pane-saved">
+          <div id="saved-loading" class="loading-block">
+            <div class="spinner"></div>
+            <span>Loading…</span>
+          </div>
+          <div id="saved-empty" class="empty hidden">
+            <div class="empty-icon">♡</div>
+            <h3>Nothing saved yet</h3>
+            <p>Tap the heart on a listing to keep track of it here.</p>
+            <a href="marketplace.html" class="btn btn-primary btn-sm">Browse listings</a>
+          </div>
+          <div class="prod-grid" id="saved-grid"></div>
+        </div>
+
+        <!-- Settings -->
+        <div class="tab-pane" id="pane-settings">
+          <div class="panel">
+            <div class="panel-head"><h2 style="font-size:.95rem;">Your details</h2></div>
+            <div class="panel-body">
+              <div id="settings-alert" class="alert alert-danger hidden" role="alert"></div>
+
+              <form id="settings-form" novalidate>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label class="form-label" for="f-name">Full name</label>
+                    <input type="text" id="f-name" class="input" maxlength="80" required>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="f-phone">Phone <span class="text-muted" style="font-weight:400;">(optional)</span></label>
+                    <input type="tel" id="f-phone" class="input" maxlength="20" placeholder="98765 43210">
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <div class="form-group">
+                    <label class="form-label" for="f-college">College</label>
+                    <input type="text" id="f-college" class="input" maxlength="120" required>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="f-dept">Department</label>
+                    <input type="text" id="f-dept" class="input" maxlength="120" required>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="f-year">Year of study</label>
+                  <select id="f-year" class="input" required>
+                    <option value="">Select year</option>
+                    <option>1st Year</option>
+                    <option>2nd Year</option>
+                    <option>3rd Year</option>
+                    <option>4th Year</option>
+                    <option>Masters</option>
+                    <option>Ph.D.</option>
+                  </select>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Email</label>
+                  <input type="email" id="f-email" class="input" disabled>
+                  <p class="form-hint">Your email can't be changed.</p>
+                </div>
+
+                <div class="flex gap-2 flex-wrap">
+                  <button type="submit" class="btn btn-primary" id="save-btn">Save changes</button>
+                  <button type="button" class="btn btn-secondary" id="logout-btn">Sign out</button>
+                </div>
+              </form>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="card" style="padding:20px;border:none;">
-        <div class="tab-pane active" id="settings">
-          <h3 class="card-title">Account settings</h3>
-          <form id="settings-form">
-            <div class="form-group">
-              <label class="form-label" for="settings-name">Full name</label>
-              <input type="text" id="settings-name" class="form-control" autocomplete="name">
-            </div>
-            <div class="form-row">
-              <div class="form-group">
-                <label class="form-label" for="settings-college">College</label>
-                <input type="text" id="settings-college" class="form-control">
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="settings-dept">Department</label>
-                <input type="text" id="settings-dept" class="form-control">
-              </div>
-            </div>
-            <div class="form-row">
-              <div class="form-group">
-                <label class="form-label" for="settings-year">Year</label>
-                <select id="settings-year" class="form-control">
-                  <option>1st Year</option><option>2nd Year</option><option>3rd Year</option><option>4th Year</option><option>Masters</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="settings-phone">Phone</label>
-                <input type="tel" id="settings-phone" class="form-control">
-              </div>
-            </div>
-            <button type="submit" class="btn btn-primary btn-sm" id="save-settings-btn">Save Profile Changes</button>
-          </form>
-        </div>
-
-        <div class="tab-pane" id="listings">
-          <h3 class="card-title">My listings <span id="listings-count" class="text-small text-muted"></span></h3>
-          <div id="listings-loading" class="hidden" style="text-align:center;padding:20px;color:var(--text-muted);">
-            <div class="loading-spinner"></div>
-          </div>
-          <div id="listings-empty" class="empty-state hidden">
-            <p class="text-center">You haven't listed anything yet.</p>
-            <a href="sell-product.html" class="btn btn-primary btn-sm" style="margin-top:8px;">Sell your first item</a>
-          </div>
-          <div id="my-listings-container"></div>
-        </div>
-
-        <div class="tab-pane" id="wishlist">
-          <h3 class="card-title">My wishlist</h3>
-          <div id="wishlist-loading" class="hidden" style="text-align:center;padding:20px;color:var(--text-muted);">
-            <div class="loading-spinner"></div>
-          </div>
-          <div id="wishlist-empty" class="empty-state hidden">
-            <p class="text-center">Nothing in your wishlist yet.</p>
-          </div>
-          <div id="my-wishlist-grid" class="grid grid-3" style="gap:16px;"></div>
-        </div>
-      </div>
     </div>
+
   </main>
 
   <div id="footer-placeholder"></div>

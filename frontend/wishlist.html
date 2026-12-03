@@ -1,28 +1,43 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Wishlist | UniMart</title>
+  <meta name="description" content="Items you've saved on UniMart.">
+  <title>Wishlist — UniMart</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..700&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/index.css">
 </head>
 <body>
   <div id="navbar-placeholder"></div>
 
   <main class="main">
-    <div class="card" style="padding:24px;">
-      <h1 class="card-title">My Wishlist</h1>
-      <p class="card-subtitle">Items you've saved for later.</p>
-      <div id="wishlist-loading" class="hidden" style="text-align:center;padding:30px;color:var(--text-muted);">
-        <div class="loading-spinner"></div>
+
+    <div class="sec-head" style="margin-bottom:22px;">
+      <div>
+        <div class="sec-eyebrow">Saved</div>
+        <h1 class="sec-title">Your wishlist</h1>
+        <p class="sec-desc" id="wish-subtitle">Items you're keeping an eye on.</p>
       </div>
-      <div id="wishlist-empty" class="empty-state hidden">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M16 6v12"/><path d="M9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></svg>
-        <p class="text-center" style="margin-top:8px;">Your wishlist is empty.</p>
-        <a href="marketplace.html" class="btn btn-primary btn-sm" style="margin-top:12px;">Browse items</a>
-      </div>
-      <div id="wishlist-grid" class="grid grid-3" style="margin-top:16px;"></div>
+      <a href="marketplace.html" class="sec-link">Keep browsing →</a>
     </div>
+
+    <div id="wish-loading" class="loading-block">
+      <div class="spinner"></div>
+      <span>Loading your saved items…</span>
+    </div>
+
+    <div id="wish-empty" class="empty hidden">
+      <div class="empty-icon">♡</div>
+      <h3>Nothing saved yet</h3>
+      <p>Tap the heart on any listing and it will show up here.</p>
+      <a href="marketplace.html" class="btn btn-primary btn-sm">Browse the marketplace</a>
+    </div>
+
+    <div class="prod-grid" id="wish-grid"></div>
+
   </main>
 
   <div id="footer-placeholder"></div>

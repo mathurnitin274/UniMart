@@ -128,26 +128,50 @@
     if (!host) return;
 
     let clientId = '';
+    let mockAllowed = false;
     try {
       const res = await window.API.auth.googleClientId();
       clientId = (res && res.clientId) || '';
+      mockAllowed = !!(res && res.mockAllowed);
     } catch {
       clientId = '';
     }
 
     if (!clientId) {
       host.innerHTML = `
-        <button type="button" class="btn btn-secondary btn-block" id="google-fallback">
+        <button type="button" class="btn btn-secondary btn-block" id="google-fallback" disabled
+                title="Set GOOGLE_CLIENT_ID in backend/.env to enable Google Sign-In">
           <span style="font-weight:800;letter-spacing:-0.02em;">
             <span style="color:#4285F4">G</span><span style="color:#EA4335">o</span><span style="color:#FBBC05">o</span><span style="color:#4285F4">g</span><span style="color:#34A853">l</span><span style="color:#EA4335">e</span>
           </span>
           Continue with Google
-        </button>`;
-      const fallback = document.getElementById('google-fallback');
-      if (fallback) {
-        fallback.addEventListener('click', () => {
-          showToast('Google Sign-In needs GOOGLE_CLIENT_ID configured in backend/.env', 'warning');
-        });
+        </button>
+        <p class="text-xs text-muted" style="margin-top:7px;text-align:center;">
+          Google Sign-In isn't configured on this server — use your email and password above.
+        </p>`;
+      if (mockAllowed) {
+        const note = host.querySelector('p');
+        if (note) {
+          note.innerHTML += ' <a href="#" id="google-mock">Use demo Google sign-in</a>';
+          const mockLink = document.getElementById('google-mock');
+          if (mockLink) {
+            mockLink.addEventListener('click', async (e) => {
+              e.preventDefault();
+              setBusy(true, 'Signing in…');
+              try {
+                const r = await window.API.auth.googleLogin({
+                  email: 'google.demo@college.edu',
+                  name: 'Google Demo',
+                });
+                if (r && r.data && r.data.token) finishLogin('Signed in with demo Google');
+                else throw new Error(r.message || 'Google sign-in failed');
+              } catch (err) {
+                setBusy(false);
+                showError(err.message || 'Google sign-in failed.');
+              }
+            });
+          }
+        }
       }
       return;
     }
